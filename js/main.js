@@ -601,15 +601,17 @@ function leave() {
   for (const d of document.querySelectorAll('dialog[open]')) d.close();
   if (G.mode === 'local') store.drop('local');
   if (G.mode === 'online') { net.link?.send({ k: 'bye' }); forgetTable(); }
-  goHome();
+  goHome(true);
 }
 
 /** Back to the front page without giving the game up: it can be picked up again. */
-function goHome() {
+function goHome(bye = false) {
   clearTimeout(G.sheetTimer);
   for (const d of document.querySelectorAll('dialog[open]')) d.close();
   const link = net.link;
-  if (link) setTimeout(() => link.stop(), 400);        // let a goodbye get out first
+  if (link) {                                          // let a goodbye get out first
+    net.closing = new Promise((done) => setTimeout(done, bye ? 400 : 0)).then(() => link.stop());
+  }
   net.link = null; net.peer = null; net.inbox = []; net.release?.(); net.release = null;
   G.mode = null; G.st = null; G.anim = G.tween = G.ghost = G.aim = null; G.connected = false;
   sound.slide(0);
@@ -664,7 +666,7 @@ $('setupForm').addEventListener('submit', (e) => {
     enterGame(R.newMatch({ first: Math.random() < 0.5 ? 0 : 1, ...G.opts }));
   } else {
     store.set('names', { ...saved, me: a });
-    if (setupFor === 'host') hostTable(a || 'Your friend'); else joinTable(a || 'Your friend');
+    if (setupFor === 'host') hostTable(a || 'Player one'); else joinTable(a || 'Player two');
   }
 });
 $('setup').addEventListener('cancel', () => { if (setupFor === 'guest') goHome(); });
@@ -728,10 +730,13 @@ async function joinTable(name) {
   startLink(); showLobby();
 }
 
-function startLink() {
-  net.link?.stop();
+async function startLink() {
+  const code = net.code;
   net.peer = null; net.gone = false; net.inbox = []; net.trouble = null; net.since = Date.now(); G.connected = false;
-  net.link = new Link(net.code, {
+  if (net.link) { net.closing = net.link.stop(); net.link = null; }
+  await net.closing;
+  if (net.code !== code || G.mode !== 'online' || net.link) return;   // they moved on meanwhile
+  net.link = new Link(code, {
     onUp: (peer) => { if (G.seat === 1) net.link.send(hello(), peer); },   // the host answers, once sure
     onDown: (peer) => { if (peer === net.peer) { net.peer = null; setConnected(false); } },
     onMsg: receive,
@@ -856,8 +861,7 @@ $('copy').addEventListener('click', async () => {
   }
 });
 $('share').addEventListener('click', async () => {
-  const data = { title: 'Carroms', text: `${G.names[0] === 'Your friend' ? 'Play' : `${G.names[0]} wants to play`} a board of carrom with you.`, url: linkFor(net.code) };
-  if (data.text.startsWith('Play a')) data.text = 'Come and play a board of carrom.';
+  const data = { title: 'Carroms', text: G.names[0] === 'Player one' ? 'Come and play a board of carrom.' : `${G.names[0]} wants to play a board of carrom with you.`, url: linkFor(net.code) };
   if (!navigator.share) { $('copy').click(); return; }
   try { await navigator.share(data); } catch { /* they closed the share sheet */ }
 });

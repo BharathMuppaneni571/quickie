@@ -92,14 +92,15 @@ export class Link {
     if (!this.stopped) this.join();
   }
 
-  stop() {
+  /** Resolves once the room is really closed, so the same table can be opened again. */
+  async stop() {
     this.stopped = true;
     clearInterval(this.beat);
     clearTimeout(this.soon);
     document.removeEventListener('visibilitychange', this.wake);
     window.removeEventListener('online', this.wake);
-    this.room?.leave?.().catch?.(() => {});
     this.peers.clear();
+    try { await this.room?.leave(); } catch { /* already gone */ }
   }
 }
 
