@@ -96,16 +96,16 @@ export function applyStroke(prev, res) {
       return finish(st, op, flat(op) + 1, 'bothLastStriker');                          // 109, 112
     }
     if (queenOut && !queen && !covering) return finish(st, op, flat(op), 'queenLeft'); // 105
-    if (queenOut) { st.queen = me; return finish(st, me, flat(me), 'cleared'); }       // 102, 104
-    if (st.queen === me) return finish(st, me, flat(me), 'cleared');
-    return finish(st, me, 1, 'cleared');
+    if (queenOut) { st.queen = me; return finish(st, me, flat(me), 'bothCleared'); }       // 102, 104
+    if (st.queen === me) return finish(st, me, flat(me), 'bothCleared');
+    return finish(st, me, 1, 'bothCleared');
   }
   if (oppDone) {
     // A queen covered by this very stroke is settled; only an open one costs extra.
     if (queenOut && own.length && !S && (covering || (queen && !st.due[me]))) st.queen = me;
     else if (queenOut) return finish(st, op, rest(op, ownLeft) + (S ? 1 : 0), 'sankTheirLast'); // 103, 106, 111
     // The queen is settled, so the opponent has simply cleared their men.
-    return finish(st, op, ownLeft + queenValue(st, op), 'cleared');
+    return finish(st, op, ownLeft + queenValue(st, op), 'cleared', queenValue(st, op));
   }
   if (ownDone) {
     if (st.queen === 'board' && !queen) return finish(st, op, flat(op) + (S ? 1 : 0), 'queenLeft'); // 107, 108
@@ -115,7 +115,7 @@ export function applyStroke(prev, res) {
         if (queen && st.due[me] > 0) return finish(st, op, flat(op), 'queenLeft');
         st.queen = me;
       }
-      return finish(st, me, oppLeft + queenValue(st, me), 'cleared');
+      return finish(st, me, oppLeft + queenValue(st, me), 'cleared', queenValue(st, me));
     }
     // With the striker, the last man comes back out (73, 98, 101).
   }
@@ -265,13 +265,13 @@ export function concede(prev, seat) {
   return st;
 }
 
-function finish(st, winner, points, why) {
+function finish(st, winner, points, why, bonus = 0) {
   const by = st.turn;
   points = Math.min(points, 12);                         // 55
   st.scores[winner] += points;
   st.toPlace = [];
   st.due = [0, 0];                                       // 55: open dues lapse
-  st.end = { winner, points, why, by, queen: st.queen === winner };
+  st.end = { winner, points, why, by, bonus };
   st.log.push({ t: 'boardEnd', by });
   st.phase = 'boardEnd';
   const [a, b] = st.scores;
