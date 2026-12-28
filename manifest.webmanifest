@@ -1,0 +1,15 @@
+{
+  "name": "Carroms",
+  "short_name": "Carroms",
+  "description": "A carrom board for two. Send a link and play a friend.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0a4a52",
+  "theme_color": "#0a4a52",
+  "icons": [
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

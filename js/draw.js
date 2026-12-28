@@ -409,8 +409,8 @@ function paintLamp(px) {
   l.addColorStop(0, 'rgba(255,236,190,.16)');
   l.addColorStop(0.2, 'rgba(255,226,170,.05)');
   l.addColorStop(0.34, 'rgba(40,18,8,.05)');
-  l.addColorStop(0.62, 'rgba(24,10,8,.36)');
-  l.addColorStop(1, 'rgba(14,6,8,.62)');
+  l.addColorStop(0.62, 'rgba(24,10,8,.29)');
+  l.addColorStop(1, 'rgba(14,6,8,.52)');
   g.fillStyle = l; g.fillRect(0, 0, n, n);
   return c;
 }
@@ -484,8 +484,10 @@ function paintShine(r, strength) {
   l.addColorStop(0, `rgba(255,250,235,${strength})`); l.addColorStop(0.42, 'rgba(255,250,235,.02)');
   l.addColorStop(0.6, 'rgba(20,8,4,.02)'); l.addColorStop(1, 'rgba(20,8,4,.32)');
   g.fillStyle = l; g.fillRect(-r, -r, r * 2, r * 2);
-  g.lineWidth = Math.max(1, r * 0.09); g.strokeStyle = `rgba(255,255,250,${strength * 1.3})`;
-  g.beginPath(); g.arc(0, 0, r * 0.92, Math.PI * 1.02, Math.PI * 1.58); g.stroke();
+  if (r < 75) {                        // a glint on the rim; at poster size it would look stuck on
+    g.lineWidth = Math.max(1, r * 0.09); g.strokeStyle = `rgba(255,255,250,${strength * 1.3})`;
+    g.beginPath(); g.arc(0, 0, r * 0.92, Math.PI * 1.02, Math.PI * 1.58); g.stroke();
+  }
   return c;
 }
 

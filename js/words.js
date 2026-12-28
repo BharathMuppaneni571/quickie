@@ -18,8 +18,8 @@ function event(st, e, me, them, seat) {
     case 'theirs': return mine ? `That was ${them}'s ${e.n === 1 ? 'man' : 'men'}.` : `${them} pocketed ${e.n === 1 ? 'one of your men' : `${e.n} of your men`}.`;
     case 'queenDown': return mine ? 'The queen is down. Cover her with one of your men.' : `${them} has the queen and must cover her now.`;
     case 'queenCovered': return mine ? 'Queen covered. Strike again.' : `${them} covered the queen and strikes again.`;
-    case 'queenBack': return 'She wasn\'t covered, so the queen is back in the centre.';
-    case 'queenEarly': return mine ? 'Pocket one of your own men before the queen. She goes back.' : `${them} took the queen too early. She goes back.`;
+    case 'queenBack': return 'The queen wasn\'t covered, so she\'s back in the centre.';
+    case 'queenEarly': return mine ? 'The queen goes back: pocket one of your own men first.' : `${them} took the queen too early, so she goes back.`;
     case 'queenOwes': return mine ? 'You still owe a man, so the queen goes back.' : `${them} still owes a man, so the queen goes back.`;
     case 'queenStriker': return 'The striker went in with the queen, so she goes back.';
     case 'coverAgain': return mine ? 'You still have to cover the queen.' : `${them} still has to cover the queen.`;
@@ -34,7 +34,8 @@ function event(st, e, me, them, seat) {
 
 export function status(st, seat, names) {
   const them = names[1 - seat];
-  const said = st.log.map((e) => event(st, e, names[seat], them, seat)).filter(Boolean);
+  const covered = st.log.some((e) => e.t === 'queenCovered');
+  const said = st.log.filter((e) => !(covered && e.t === 'own')).map((e) => event(st, e, names[seat], them, seat)).filter(Boolean);
   // Striker news replaces the plain account of what else went in.
   const lines = said.slice(0, 2);
   if (st.phase === 'place') {

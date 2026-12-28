@@ -151,7 +151,7 @@ function buildRail(host, isNear) {
   const seat = () => (isNear ? G.nearShown : 1 - G.nearShown);
   const move = (e) => {
     const r = host.getBoundingClientRect(), px = e.clientX - (r.left + r.width / 2);
-    setStriker(seat(), px * table.cmPerPx * screenSign());
+    setStriker(seat(), (px / railScale(host)) * screenSign());
   };
   host.addEventListener('pointerdown', (e) => {
     sound.wake();
@@ -167,11 +167,14 @@ function buildRail(host, isNear) {
 }
 let rails = [];
 
+/** CSS px on the rail per board cm: in step with the board above it, unless the rail is too short. */
+const railScale = (host) => Math.min(1 / table.cmPerPx, (host.clientWidth - 64) / (BASE_CIRCLE_X * 2)) || 1;
+
 function placeKnobs() {
   for (const r of rails) {
-    const seat = r.seat(), px = 1 / table.cmPerPx;
+    const seat = r.seat(), px = railScale(r.host);
     r.host.classList.toggle('idle', !canStrike(seat));
-    r.groove.style.width = `${(BASE_CIRCLE_X * 2 + 6) * px}px`;
+    r.groove.style.width = `${BASE_CIRCLE_X * 2 * px + 24}px`;
     const flip = r.host === $('farRail') ? -1 : 1;   // that rail is turned to face the far player
     r.knob.style.left = `calc(50% + ${G.strikerX[seat] * px * screenSign() * flip}px)`;
   }

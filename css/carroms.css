@@ -82,6 +82,14 @@ h1 { font-size: clamp(68px, 23vw, 124px); font-weight: 800; letter-spacing: -0.0
   .actions #resume { grid-column: 1 / -1; }
 }
 
+@media (max-height: 640px) and (orientation: portrait) {
+  .home-board { min-height: 32vh; }
+  h1 { font-size: 58px; }
+  .home-words { padding-top: 18px; }
+  .home-words p { margin: 6px 0 14px; font-size: 16px; }
+  .home .btn { min-height: 48px; }
+}
+
 /* ---------- lobby ---------- */
 .lobby h2 { font-size: clamp(38px, 11vw, 56px); }
 .home-words.lobby p { margin: 10px 0 16px; }
@@ -90,22 +98,22 @@ h1 { font-size: clamp(68px, 23vw, 124px); font-weight: 800; letter-spacing: -0.0
 
 /* ---------- the table ---------- */
 .game {
-  position: fixed; inset: 0; height: var(--vh); display: grid; overflow: hidden; user-select: none; -webkit-user-select: none;
+  position: fixed; inset: 0; height: var(--vh); display: grid; overflow: hidden; background: var(--pista); user-select: none; -webkit-user-select: none;
   --side: min(100vw - 8px - var(--safe-l) - var(--safe-r), var(--vh) - var(--safe-t) - var(--safe-b) - 262px);
-  grid-template-rows: minmax(0, 1fr) auto auto auto minmax(0, 1fr);
+  grid-template-rows: minmax(min-content, 0.72fr) auto auto auto minmax(min-content, 1fr);
   grid-template-columns: 100%;
   justify-items: center;
 }
 .strip.far { grid-row: 1; } .rail.far { grid-row: 2; } .table { grid-row: 3; } .rail.near { grid-row: 4; } .strip.near { grid-row: 5; }
 .rail.near { grid-column: 1; }
 @media (min-height: 760px) and (orientation: portrait) { .seat .say { font-size: 18px; margin-top: 8px; } .strip { padding-left: 20px; padding-right: 20px; } }
-.game.flat { --side: min(100vw - 8px, var(--vh) - var(--safe-t) - var(--safe-b) - 300px); }
-.table { width: var(--side); height: var(--side); position: relative; z-index: 1; }
-.table::before { content: ""; position: absolute; top: 0; bottom: 0; left: -100vw; right: -100vw; z-index: -1; background: linear-gradient(var(--pista) 0 50%, var(--lac) 50% calc(50% + 5px), var(--peacock) calc(50% + 5px)); }
+.game.flat { --side: min(100vw - 8px, var(--vh) - var(--safe-t) - var(--safe-b) - 300px); grid-template-rows: minmax(min-content, 1fr) auto auto auto minmax(min-content, 1fr); }
+.table { width: var(--side); height: var(--side); position: relative; }
+.table canvas, .strip, .rail, .menu-btn { z-index: 1; position: relative; }
+.table::before { content: ""; position: absolute; z-index: 0; top: 0; bottom: -100vh; left: -100vw; right: -100vw; background: linear-gradient(transparent calc(var(--side) / 2), var(--lac) 0 calc(var(--side) / 2 + 5px), var(--peacock) 0); }
 .table canvas { width: 100%; height: 100%; touch-action: none; border-radius: 2.6%; box-shadow: 0 10px 24px rgba(2, 20, 24, 0.42); outline-offset: 0; cursor: crosshair; }
 .strip { width: 100%; padding: 8px 16px; display: grid; justify-items: center; }
-.strip.far, .rail.far { background: var(--pista); color: var(--ink); }
-.strip.near, .rail.near { background: var(--peacock); }
+.strip.far, .rail.far { color: var(--ink); }
 .strip.far { align-items: end; padding-top: calc(8px + var(--safe-t)); padding-bottom: 10px; }
 .strip.near { align-items: start; padding-bottom: calc(8px + var(--safe-b)); }
 
@@ -115,8 +123,9 @@ h1 { font-size: clamp(68px, 23vw, 124px); font-weight: 800; letter-spacing: -0.0
 .seat .games { font-weight: 500; font-size: 15px; white-space: nowrap; opacity: 0.8; }
 .score { font-size: 60px; grid-row: 1 / 3; grid-column: 2; font-variant-numeric: tabular-nums; }
 .seat .say { grid-column: 1 / -1; font-size: 16px; line-height: 1.3; min-height: 2.6em; margin-top: 5px; text-wrap: pretty; }
+.far .say { min-height: 1.3em; }
 .men { display: flex; align-items: center; margin-top: 5px; height: 22px; }
-.men i { width: 19px; height: 19px; border-radius: 50%; margin-right: 3px; background-size: 100% 100%; opacity: 0.26; flex: none; }
+.men i { flex: 0 1 19px; aspect-ratio: 1; border-radius: 50%; margin-right: 3px; background-size: 100% 100%; opacity: 0.34; }
 .men i.in { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); opacity: 1; }
 .men i.pop { animation: pop 0.32s cubic-bezier(0.2, 1.5, 0.4, 1); }
 .men i.q { margin-left: 8px; }
@@ -130,7 +139,7 @@ h1 { font-size: clamp(68px, 23vw, 124px); font-weight: 800; letter-spacing: -0.0
 .place-row { grid-column: 1 / -1; margin-top: 4px; }
 .place-row .btn { min-height: 46px; padding: 6px 14px; font-size: 16px; }
 
-.rail { width: 100%; height: 58px; position: relative; touch-action: none; cursor: grab; }
+.rail { width: 100%; height: 58px; touch-action: none; cursor: grab; }
 .rail .groove { position: absolute; left: 50%; top: 50%; height: 10px; margin-top: -5px; border-radius: 5px; transform: translateX(-50%); background: rgba(0, 0, 0, 0.28); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.5); }
 .rail .knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background-size: 100% 100%; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.42); }
 .rail.idle { cursor: default; }
@@ -150,40 +159,48 @@ h1 { font-size: clamp(68px, 23vw, 124px); font-weight: 800; letter-spacing: -0.0
   .game.flat { --side: min(100vw - 8px, var(--vh) - 258px); }
   .rail { height: 50px; }
   .game.flat .rail { height: 44px; }
-  .score { font-size: 48px; }
+  .score { font-size: 46px; }
   .strip { padding-top: 4px; padding-bottom: 4px; }
+  .seat .say { font-size: 15px; line-height: 1.25; margin-top: 3px; }
+  .far .say { min-height: 0; }
+  .strip.far { padding-top: 2px; padding-bottom: 5px; }
+}
+
+@media (min-width: 700px) and (min-height: 760px) {
+  .game { --side: min(100vw - 24px, var(--vh) - 350px); }
+  .game.flat { --side: min(100vw - 24px, var(--vh) - 420px); }
+  .seat { max-width: 640px; }
+  .seat .who { font-size: 25px; }
+  .score { font-size: 88px; }
+  .seat .say { font-size: 20px; margin-top: 10px; }
+  .men { height: 30px; } .men i { flex-basis: 27px; }
 }
 
 /* Sideways: the players take the two ends of the screen. */
 @media (orientation: landscape) {
   .game, .game.flat {
-    --side: min(var(--vh) - 12px - var(--safe-t) - var(--safe-b), 100vw - 420px);
+    --side: min(var(--vh) - 12px - var(--safe-t) - var(--safe-b), 100vw - 460px - var(--safe-l) - var(--safe-r));
     grid-template: 1fr auto 1fr / minmax(0, 1fr) auto minmax(0, 1fr);
     background: linear-gradient(90deg, var(--pista) 0 50%, var(--peacock) 50%);
     align-items: center;
   }
   .table { grid-area: 1 / 2 / 4 / 3; }
   .table::before { display: none; }
-  .strip.far { grid-area: 1 / 1 / 4 / 2; align-self: center; padding: 16px 18px 16px calc(16px + var(--safe-l)); }
-  .strip.near { grid-area: 1 / 3 / 2 / 4; align-self: end; padding: 16px calc(16px + var(--safe-r)) 8px 18px; }
+  .strip { justify-items: stretch; }
+  .strip.far { grid-area: 1 / 1 / 4 / 2; align-self: center; padding: 12px 18px 12px calc(16px + var(--safe-l)); }
+  .strip.near { grid-area: 1 / 3 / 2 / 4; align-self: end; padding: 8px calc(16px + var(--safe-r)) 6px 18px; }
   .rail.near { grid-area: 2 / 3 / 3 / 4; }
-  .rail .groove, .rail .knob { transform: none; }
-  .rail .groove { transform: translateX(-50%); }
-  .menu-btn { grid-area: 1 / 3 / 2 / 4; align-self: start; margin-top: calc(6px + var(--safe-t)); }
-  .seat { max-width: 340px; }
-  .seat .say { min-height: 3.9em; }
+  .menu-btn { grid-area: 3 / 3 / 4 / 4; align-self: end; margin-bottom: calc(6px + var(--safe-b)); }
+  .seat { max-width: none; }
+  .seat .score { grid-row: 1; }
+  .seat .men { grid-column: 1 / -1; }
+  .near .say { min-height: 3.9em; }
 }
 @media (orientation: landscape) and (max-height: 460px) {
-  .game, .game.flat { --side: min(var(--vh) - 8px, 100vw - 380px); }
   .score { font-size: 46px; }
-  .men i { width: 16px; height: 16px; }
-  .seat .say { font-size: 15px; }
-}
-@media (min-width: 1100px) and (min-height: 760px) {
-  .seat .who { font-size: 26px; }
-  .score { font-size: 92px; }
-  .seat .say { font-size: 19px; margin-top: 12px; }
-  .men { height: 30px; } .men i { width: 27px; height: 27px; }
+  .men i { flex-basis: 17px; margin-right: 2px; }
+  .seat .say { font-size: 15px; margin-top: 4px; }
+  .rail { height: 50px; }
 }
 
 /* ---------- sheets ---------- */
@@ -208,6 +225,7 @@ fieldset input:checked + span { background: var(--peacock); border-color: var(--
 fieldset input:focus-visible + span { outline: 3px solid var(--marigold); outline-offset: 2px; }
 .sheet .row { margin-top: 22px; }
 .fine { margin-top: 14px; font-size: 15px; color: #44605f; }
+.rules h2:focus { outline: none; }
 .rules .btn { margin-top: 20px; width: 100%; }
 .result h2 { font-size: 46px; margin-bottom: 10px; }
 .tally { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; margin-top: 20px; }
