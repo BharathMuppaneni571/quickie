@@ -1,0 +1,33 @@
+/* Daadi stands on a walnut table under one warm lamp. The plates and buttons are shared; see ../../shared/look.css. */
+:root {
+  --title: clamp(92px, 31vw, 150px);
+  --ground: #21130c;
+  --ground-deep: #140b07;
+  --veil: rgba(33, 19, 12, 0.92);
+  --chip: rgba(26, 16, 11, 0.86);
+  --ink: #fff8ea;
+  --edge: #f5b63a;
+  --rule: #7d5a40;
+  --hair: rgba(255, 240, 214, 0.16);
+  --quiet: #cdbba4;
+  --front-tall: url("../../daadi/img/front-tall.jpg");
+  --front-wide: url("../../daadi/img/front-wide.jpg");
+}
+.view { touch-action: none; }
+.view::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 96% 76% at 50% 46%, transparent 58%, rgba(8, 4, 2, 0.6) 100%); }
+/* No die here, so what is said goes right under the near name. */
+.die { display: none; }
+.play[data-deck="yes"]:not([data-shape="land"]) .word { top: calc(var(--dy) + 27px); }
+.play[data-deck="yes"]:not([data-shape="land"]) .word b { font-size: 26px; }
+.play[data-deck="yes"]:not([data-shape="land"]) .word span { font-size: 17px; margin-top: 4px; }
+/* On a short screen it stands beside the name instead. */
+.play[data-brief="yes"]:not([data-shape="land"]) .word { top: calc(var(--dy) - 21px); left: 46vw; right: 8px; min-height: 42px; display: grid; align-content: center; }
+.play[data-brief="yes"]:not([data-shape="land"]) .word b { font-size: 18px; line-height: 1.05; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 0; }
+.play[data-brief="yes"]:not([data-shape="land"]) .word span { font-size: 13px; line-height: 1.1; margin-top: 1px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.play[data-brief="yes"]:not([data-shape="land"]) #c3 { max-width: calc(46vw - 16px); }
+/* On a wide screen my trough is on the right, and so are my name and what is said. */
+.play[data-shape="land"] #c3 { right: auto; left: calc(100% - var(--br) + 10px); max-width: calc(var(--br) - 16px - var(--safe-r)); }
+.play[data-deck="yes"][data-shape="land"] .word { top: calc(var(--dy) - 34px); }
+.result h2 + .fine { margin: -4px 0 12px; }
+/* A hint about a coin lies over the words below the board, so nothing shows through it. */
+.toast { width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box; text-align: center; background: #2a1911; }

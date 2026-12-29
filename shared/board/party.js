@@ -12,30 +12,33 @@ const $ = (id) => document.getElementById(id), SEATS = 4;
 const list = (a) => (a.length < 3 ? a.join(' and ') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
 const COUNT = ['', 'one', 'two', 'three', 'four'], FULL = ['', '', 'Both places are taken.', 'All three places are taken.', 'All four places are taken.'], PLACE = ['1st', '2nd', '3rd', '4th'], BOTS = ['', 'Asha', 'Ravi', 'Meera'];
 
-/** game: { key, app, title, invite, rules: R, board, opts: {default}, optsWords(opts), chip(g, seat), say: { turn, move, rolled }, scores(g, seat) } */
+/** `pair`: a game for exactly two, by link, on one phone or against one computer. `likes`: the colours to start from.
+ *  game: { key, app, title, invite, rules: R, board, opts: {default}, optsWords(opts), chip(g, seat), say: { turn, move, rolled }, scores(g, seat) } */
 export function play(game) {
-  const R = game.rules, KEY = game.key;
+  const R = game.rules, KEY = game.key, PAIR = !!game.pair, LIKES = game.likes ?? [0, 1, 2, 3];
   const store = {
     get(k, area = localStorage) { try { return JSON.parse(area.getItem(`${KEY}:${k}`)); } catch { return null; } },
     set(k, v, area = localStorage) { try { area.setItem(`${KEY}:${k}`, JSON.stringify(v)); } catch { /* private mode */ } },
     drop(k, area = localStorage) { try { area.removeItem(`${KEY}:${k}`); } catch { /* private mode */ } },
   };
   sound.init(KEY);
-  const view = new View($('view'), game.board, sound, store.get('detail')); view.onDetail = (l) => store.set('detail', l); view.onPlaced = () => { placeKeys(); };
+  const view = new View($('view'), game.board, sound, store.get('detail')); view.onDetail = (l) => store.set('detail', l); view.onPlaced = () => { placeKeys(); }; view.onHint = (text) => toast(text);
 
   /** `dye` is the colour of each seat: always all four, each once.
    *  `count` people and `cpu` computers play; `bots` are the computers' seats in this game.
    *  `g` is the newest game, `shown` the one on the screen; the steps between wait in `queue`. */
-  const G = { mode: null, seat: 0, names: ['', '', '', ''], here: [], taken: [], opts: { ...game.opts }, count: 2, cpu: 0, bots: [], dye: [0, 1, 2, 3], g: null, shown: null, queue: [], ready: false };
+  const G = { mode: null, seat: 0, names: ['', '', '', ''], here: [], taken: [], opts: { ...game.opts }, count: 2, cpu: 0, bots: [], dye: [...LIKES], g: null, shown: null, queue: [], ready: false };
   const net = { link: null, code: null, id: null, said: '', guests: [], peer: null, release: null };
   const isHost = () => G.seat === 0, keeps = () => G.mode !== 'online' || isHost();
   const validCpu = (n, count) => Number.isInteger(n) && n >= 0 && n + count <= SEATS, validBots = (a) => Array.isArray(a) && a.length < SEATS && a.every((s) => Number.isInteger(s) && s > 0 && s < SEATS);
   const validDye = (n) => isDye(n, SEATS), validDyes = (a) => areDyes(a, SEATS, SEATS);
   const validDyeList = (a) => Array.isArray(a) && a.length > 0 && a.length <= SEATS && a.every(validDye) && new Set(a).size === a.length;
   const colour = (seat) => COLOURS[G.dye[seat]];
+  /** Colours for every seat: what was asked for, and then the ones this game starts from. */
+  const dealt = (asked) => { const sure = asked.filter(([, c]) => validDye(c)); return deal([...sure, ...LIKES.map((c, s) => [s, c]).filter(([s]) => !sure.some(([q]) => q === s))], SEATS, SEATS); };
   const validCount = (n) => Number.isInteger(n) && n >= 2 && n <= SEATS;
   /** Who the table is for, from a saved game or the host's word. */
-  const table = (m) => { const count = validCount(m.count) ? m.count : SEATS; return { count, cpu: validCpu(m.cpu, count) ? m.cpu : 0, bots: validBots(m.bots) ? m.bots : [], dye: validDyes(m.dye) ? m.dye : [0, 1, 2, 3] }; };
+  const table = (m) => { const count = validCount(m.count) ? m.count : SEATS; return { count, cpu: validCpu(m.cpu, count) ? m.cpu : 0, bots: validBots(m.bots) ? m.bots : [], dye: validDyes(m.dye) ? m.dye : [...LIKES] }; };
   const connected = () => (isHost() ? net.guests.some((g) => g.peer) : !!net.peer);
 
   /* ---------- small things ---------- */
@@ -75,6 +78,7 @@ export function play(game) {
     const g = G.shown, who = player(g.turn), can = g.phase === 'move' ? R.distinct(g) : [];
     view.wait(who === 'me' && g.phase === 'roll');
     if (who === 'me') {
+      if (game.pair) chime(g);
       if (g.phase === 'move') { if (can.length === 1) auto = setTimeout(() => act({ a: 'move', piece: can[0] }), 260); else offer(g, can); } else if (G.told !== `${g.n}:${g.seq}` && G.mode !== 'solo' && g.ev?.seat !== g.turn) { G.told = `${g.n}:${g.seq}`; sound.turn(); if (G.mode === 'online') navigator.vibrate?.(25); }
     }
     if (!keeps()) return;
@@ -83,7 +87,13 @@ export function play(game) {
     else if (who === 'away') { G.away ??= Date.now(); auto = setTimeout(() => { if (player(g.turn) === 'away') step(g.phase === 'roll' ? { a: 'roll' } : { a: 'move', piece: R.pick(g) }); }, Math.max(900, G.away + 9000 - Date.now())); }
     if (who !== 'away') G.away = null;
   }
+  /** A soft note when the turn comes round to me. */
+  function chime(g) { if (G.told === `${g.n}:${g.turn}:${g.quiet}:${g.seq}` || G.mode === 'solo' || G.mode === 'same' || g.ev?.seat === g.turn) return; G.told = `${g.n}:${g.turn}:${g.quiet}:${g.seq}`; sound.turn(); navigator.vibrate?.(25); }
   function offer(g, can) {
+    if (game.board.choose) {
+      const keys = game.board.choose(view, g, can, (c) => act({ a: 'move', piece: c }));
+      $('picks').replaceChildren(...keys.map(({ id, text, at }) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.at = at; b.addEventListener('click', () => act({ a: 'move', piece: id })); return b; })); placeKeys(); return;
+    }
     const seat = g.turn; view.offer(can.map((i) => ({ key: `${seat}:${i}`, to: game.board.where(seat, i, R.landing(g.at[seat][i], g.die), g) })), (key) => act({ a: 'move', piece: Number(key.split(':')[1]) }));
     $('picks').replaceChildren(...can.map((i, j) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = `Move piece ${j + 1}`; b.dataset.key = `${seat}:${i}`; b.addEventListener('click', () => act({ a: 'move', piece: i })); return b; })); placeKeys();
   }
@@ -131,12 +141,12 @@ export function play(game) {
   function rolling(g) { G.rollFor = g.ev?.k === 'roll' ? g.ev.seat : null; say('say', g.ev?.k === 'roll' ? '' : $('say').textContent); if (G.rollFor !== null) view.owned(G.rollFor); }
   function words() {
     const g = G.shown; if (!g) return; let text = '', small = ''; view.owned(g.phase === 'over' ? null : g.turn);
-    if (g.phase === 'over') text = `${called(g.result[0])} ${called(g.result[0]) === 'You' ? 'win' : 'wins'}`;
+    if (g.phase === 'over') text = g.draw ? 'It\'s a draw' : `${called(g.result[0])} ${called(g.result[0]) === 'You' ? 'win' : 'wins'}`;
     else {
       const me = player(g.turn) === 'me', name = G.names[g.turn], ev = g.ev?.k === 'roll' ? g.ev : null;
-      if (g.phase === 'move') text = me ? game.say.move(g, G.mode === 'same' ? name : null) : `${name} threw a ${g.die}`;
+      if (g.phase === 'move') text = me ? game.say.move(g, G.mode === 'same' ? name : null) : game.say.wait?.(g, name) ?? `${name} threw a ${g.die}`;
       else text = me && G.mode !== 'same' ? (g.ev?.seat === g.turn && g.ev.k !== 'gone' ? 'Throw again' : 'Your turn. Hold the die to shake it') : `${name}'s turn`;
-      small = ev ? game.say.rolled(ev, called(ev.seat), g) : g.ev ? game.say.moved?.(g.ev, called, g) ?? '' : '';
+      small = ev ? game.say.rolled(ev, called(ev.seat), g) : g.ev || PAIR ? game.say.moved?.(g.ev, called, g, me) ?? '' : '';
       if (G.mode === 'online') {
         if (!isHost() && !net.peer) { text = net.gone ? `${G.names[0]} has closed the game` : 'Finding the line again'; small = net.gone ? '' : `The line to ${G.names[0]} dropped. It picks up by itself.`; } else if (player(g.turn) === 'away' && isHost() || !G.here[g.turn] && !G.bots.includes(g.turn) && !isHost()) small = `${name} has dropped off, so the game plays for them.`;
         else if (!g.seats.includes(G.seat)) small = 'You\'re in the next game.';
@@ -157,7 +167,7 @@ export function play(game) {
       const n = called(s), t = game.chip(g, s); if (name.textContent !== n) name.textContent = n; if (note.textContent !== t) note.textContent = t;
     });
   }
-  const placeKeys = () => { for (const b of $('picks').children) { const m = view.pieces.get(b.dataset.key); if (!m) continue; const p = view.screen(m.getWorldPosition(m.position.clone())); b.style.transform = `translate(${p.x}px,${p.y}px)`; } };
+  const placeKeys = () => { for (const b of $('picks').children) { const m = view.pieces.get(b.dataset.key); if (!m && !b.at) continue; const p = view.screen(m ? m.getWorldPosition(m.position.clone()) : view.group.localToWorld(b.at.clone())); b.style.transform = `translate(${p.x}px,${p.y}px)`; } };
 
   /* Press and hold to shake the die, let go to throw it. A quick tap still throws at once, and so does the keyboard. */
   const die = $('die'); let held = null;
@@ -202,11 +212,12 @@ export function play(game) {
   }
   function showResult() {
     const g = G.shown, id = `${net.code}:${g.n}`; if (G.resulted === id) return; G.resulted = id; view.wait(false);
-    const won = g.result[0], at = g.result.indexOf(G.seat); if (G.mode === 'same' || at === 0) sound.win(); if (G.mode !== 'online') store.drop('local');
+    const won = g.result[0], at = g.result.indexOf(G.seat); if (!g.draw && (G.mode === 'same' || at === 0)) sound.win(); if (G.mode !== 'online') store.drop('local');
     setTimeout(() => {
       if (G.shown !== g) return; closeSheets();
-      $('resultTitle').textContent = G.mode !== 'same' && at === 0 ? 'You win' : `${G.names[won]} wins`;
+      $('resultTitle').textContent = g.draw ? 'It\'s a draw' : G.mode !== 'same' && at === 0 ? 'You win' : `${G.names[won]} wins`;
       $('resultList').replaceChildren(...g.result.map((s) => { const li = document.createElement('li'), dot = document.createElement('i'), who = document.createElement('b'), t = document.createElement('span'); dot.style.background = colour(s).paint; who.textContent = called(s); t.textContent = game.scores(g, s); li.classList.toggle('me', s === G.seat && G.mode !== 'same'); li.append(dot, who, t); return li; }));
+      if (game.why) $('resultWhy').textContent = game.why(g, called);
       resultButtons(); openSheet('result');
     }, 900);
   }
@@ -253,7 +264,7 @@ export function play(game) {
   function offerResume() {
     const t = store.get('table'), l = store.get('local'), b = $('resume'), far = t && t.met && Date.now() - t.at < 432e5, near = l && Date.now() - l.at < 6048e5 && R.validGame(l.g) && l.g.phase !== 'over';
     b.hidden = !(far || near); $('goOnline').classList.toggle('main', b.hidden); if (b.hidden) return;
-    if (far && !(near && l.at > t.at)) { const others = t.names.filter((n, s) => n && s !== t.seat && t.taken?.[s]); b.textContent = others.length ? `Back to ${list(others)}` : 'Back to your game'; b.onclick = () => { sound.wake(); openTable(t.code); }; } else { b.textContent = 'Carry on with your game'; b.onclick = () => { sound.wake(); Object.assign(G, { mode: l.mode, seat: 0, names: l.names, opts: l.opts, dye: validDyes(l.dye) ? l.dye : [0, 1, 2, 3], ...(l.bots ? { count: l.count, cpu: l.cpu, bots: l.bots } : l.mode === 'solo' ? { count: 1, cpu: l.count - 1, bots: l.g.seats.filter((s) => s) } : { count: l.count, cpu: 0, bots: [] }), g: l.g, queue: [], ready: false, resulted: null }); history.pushState(null, '', '#here'); enter(); }; }
+    if (far && !(near && l.at > t.at)) { const others = t.names.filter((n, s) => n && s !== t.seat && t.taken?.[s]); b.textContent = others.length ? `Back to ${list(others)}` : 'Back to your game'; b.onclick = () => { sound.wake(); openTable(t.code); }; } else { b.textContent = 'Carry on with your game'; b.onclick = () => { sound.wake(); Object.assign(G, { mode: l.mode, seat: 0, names: l.names, opts: l.opts, dye: validDyes(l.dye) ? l.dye : [...LIKES], ...(l.bots ? { count: l.count, cpu: l.cpu, bots: l.bots } : l.mode === 'solo' ? { count: 1, cpu: l.count - 1, bots: l.g.seats.filter((s) => s) } : { count: l.count, cpu: 0, bots: [] }), g: l.g, queue: [], ready: false, resulted: null }); history.pushState(null, '', '#here'); enter(); }; }
   }
 
   /* ---------- setting up ---------- */
@@ -265,16 +276,16 @@ export function play(game) {
     showSwatches($('dyeField'), dyes.map((mine, i) => ({ label: many ? `Player ${i + 1}` : 'Your colour', name: `dye${i}`, colours: COLOURS, mine, closed: held, pick: (k) => { const was = dyes.indexOf(k); if (was >= 0) dyes[was] = dyes[i]; dyes[i] = k; dyeRows(); } })));
   }
   /** As many rows as there are people here, keeping what was picked. */
-  function dyeFor(n) { while (dyes.length < n) dyes.push([0, 1, 2, 3].find((c) => !dyes.includes(c))); dyes.length = n; dyeRows(); }
+  function dyeFor(n) { while (dyes.length < n) dyes.push(LIKES.find((c) => !dyes.includes(c))); dyes.length = n; dyeRows(); }
   function openSetup(kind) {
     setupFor = kind; const saved = store.get('me') || {}, solo = kind === 'solo' || (kind === 'change' && G.mode === 'solo'), here = kind === 'change' && G.mode === 'online' ? 1 + net.guests.filter((g) => g.peer).length : 0;
     $('setupTitle').textContent = { host: 'Set up the game', guest: 'You\'re invited', same: 'Play on this phone', solo: 'Play the computer' }[kind] || 'Change the game';
     $('setupGo').textContent = { host: 'Get the link', guest: 'Join the game' }[kind] || (kind === 'change' && G.mode === 'online' ? 'Done' : 'Start');
-    $('nameField').hidden = !(kind === 'host' || kind === 'guest'); $('optionField').hidden = kind === 'guest'; $('countField').hidden = kind === 'guest' || solo; $('cpuField').hidden = kind === 'guest'; $('name').value = saved.name || myName();
-    const f = $('setupForm').elements, o = kind === 'change' ? G.opts : { ...game.opts, ...saved.opts }; for (const [k, v] of Object.entries(o)) if (f[k]) f[k].value = v; f.count.value = String(kind === 'change' && !solo ? G.count : saved.count || 2); f.cpu.value = String(kind === 'change' ? G.cpu : solo ? saved.rivals || 3 : saved.cpu || 0);
-    for (const c of f.count) c.disabled = Number(c.value) < here;                         // nobody who has joined is sent away
+    $('nameField').hidden = !(kind === 'host' || kind === 'guest'); $('optionField').hidden = kind === 'guest'; $('countField').hidden = PAIR || kind === 'guest' || solo; $('cpuField').hidden = PAIR || kind === 'guest'; for (const e of document.querySelectorAll('[data-solo]')) e.hidden = !solo; $('name').value = saved.name || myName();
+    const f = $('setupForm').elements, o = kind === 'change' ? G.opts : { ...game.opts, ...saved.opts }; for (const [k, v] of Object.entries(o)) if (f[k]) f[k].value = v; if (!PAIR) { f.count.value = String(kind === 'change' && !solo ? G.count : saved.count || 2); f.cpu.value = String(kind === 'change' ? G.cpu : solo ? saved.rivals || 3 : saved.cpu || 0);
+    for (const c of f.count) c.disabled = Number(c.value) < here; }                       // nobody who has joined is sent away
     const here1 = kind === 'same' || (kind === 'change' && G.mode === 'same'), keep = kind === 'change' ? (here1 ? G.dye.slice(0, G.count) : [G.dye[G.seat]]) : here1 ? (validDyeList(saved.dyes) ? saved.dyes : [0]) : [validDye(saved.dye) ? saved.dye : 0];
-    dyes = [...keep]; dyeFor(here1 ? Number(f.count.value) : 1); fitComputers(); openSheet('setup'); $('setup').scrollTop = 0;
+    dyes = [...keep]; dyeFor(here1 ? (PAIR ? 2 : Number(f.count.value)) : 1); if (!PAIR) fitComputers(); openSheet('setup'); $('setup').scrollTop = 0;
   }
   /** Four places in all, so more people leave room for fewer computers. */
   function fitComputers() {
@@ -291,14 +302,14 @@ export function play(game) {
   $('setupForm').addEventListener('submit', (e) => {
     if (e.submitter?.value === 'cancel') { giveUp(); return; }
     sound.wake();
-    const f = $('setupForm').elements, name = cleanName(f.name.value), opts = Object.fromEntries(Object.keys(game.opts).map((k) => [k, f[k].value])), saved = store.get('me') || {}, sized = !$('cpuField').hidden, solo = $('countField').hidden, count = solo ? 1 : Number(f.count.value), cpu = Number(f.cpu.value);
-    store.set('me', { ...saved, ...($('nameField').hidden ? {} : { name }), ...($('optionField').hidden ? {} : { opts }), ...(sized ? (solo ? { rivals: cpu } : { count, cpu }) : {}), dye: setupFor === 'same' ? saved.dye : dyes[0], ...(dyes.length > 1 ? { dyes } : {}) });
+    const f = $('setupForm').elements, name = cleanName(f.name.value), opts = Object.fromEntries(Object.keys(game.opts).map((k) => [k, f[k].value])), saved = store.get('me') || {}, sized = PAIR ? setupFor !== 'guest' : !$('cpuField').hidden, solo = PAIR ? setupFor === 'solo' || (setupFor === 'change' && G.mode === 'solo') : $('countField').hidden, count = solo ? 1 : PAIR ? 2 : Number(f.count.value), cpu = PAIR ? Number(solo) : Number(f.cpu.value);
+    store.set('me', { ...saved, ...($('nameField').hidden ? {} : { name }), ...($('optionField').hidden ? {} : { opts }), ...(sized && !PAIR ? (solo ? { rivals: cpu } : { count, cpu }) : {}), dye: setupFor === 'same' ? saved.dye : dyes[0], ...(dyes.length > 1 ? { dyes } : {}) });
     if (!$('optionField').hidden && R.validOpts(opts)) G.opts = opts; if (sized) Object.assign(G, { count, cpu });
     if (!$('nameField').hidden) myName(name);
     if (setupFor === 'host') host(name, dyes[0]); else if (setupFor === 'guest') join(name, dyes[0]);
     else if (setupFor === 'change' && G.mode === 'online') { while (net.guests.length >= G.count && net.guests.some((g) => !g.peer)) net.guests.splice(net.guests.findIndex((g) => !g.peer), 1); if (!others(0).includes(dyes[0])) net.wish = dyes[0]; tellTable(); }
     else {
-      if (setupFor !== 'change') Object.assign(G, { mode: setupFor, seat: 0, g: null }); G.dye = deal(dyes.map((c, i) => [i, c]), SEATS, SEATS); G.names = G.mode === 'solo' ? BOTS.with(0, 'You') : computers([0, 1, 2, 3].map((q) => colour(q).name), openSeats().bots);
+      if (setupFor !== 'change') Object.assign(G, { mode: setupFor, seat: 0, g: null }); G.dye = dealt(dyes.map((c, i) => [i, c])); G.names = G.mode === 'solo' ? BOTS.with(0, 'You') : computers([0, 1, 2, 3].map((q) => colour(q).name), openSeats().bots);
       if (location.hash !== '#here') history.pushState(null, '', '#here'); start();
     }
   });
@@ -318,7 +329,7 @@ export function play(game) {
     sound.wake(); if (G.mode) goHome(); const t = store.get('table'), me = store.get('me') || {}, name = me.name || myName();
     if (t?.code === f.room) { if (t.g && t.g.phase !== 'over') { openTable(f.room); return; } store.drop('table'); store.drop('table', sessionStorage); }
     const count = f.names.length + 1; Object.assign(net, { code: f.room, with: f });
-    if (R.validOpts({ ...game.opts, ...me.opts })) G.opts = { ...game.opts, ...me.opts }; Object.assign(G, { count, cpu: Math.min(me.cpu || 0, SEATS - count) });
+    if (R.validOpts({ ...game.opts, ...me.opts })) G.opts = { ...game.opts, ...me.opts }; Object.assign(G, { count, cpu: PAIR ? 0 : Math.min(me.cpu || 0, SEATS - count) });
     if (f.lead) host(name, validDye(me.dye) ? me.dye : 0); else join(name, validDye(me.dye) ? me.dye : 0);
   }
 
@@ -400,7 +411,7 @@ export function play(game) {
     Object.assign(g, { peer, name: cleanName(m.name), me: cleanId(m.me, cleanName(m.name)) }); if (validDye(m.dye)) g.dye ??= m.dye; net.trouble = null; net.met = true; G.away = null; tellTable(); next();
   }
   /** Host: colours can change until a game is on. */
-  function dyeSeats() { if (!G.g || G.g.phase === 'over') G.dye = deal([[0, net.wish], ...net.guests.map((g) => [g.seat, g.dye])], SEATS, SEATS); }
+  function dyeSeats() { if (!G.g || G.g.phase === 'over') G.dye = dealt([[0, net.wish], ...net.guests.map((g) => [g.seat, g.dye])]); }
   function nameSeats() {
     const names = ['', '', '', '']; for (let s = 0; s < SEATS; s++) { const g = net.guests.find((x) => x.seat === s); if (s && !g) { if (G.g?.seats.includes(s)) names[s] = G.names[s]; continue; } const base = (s === 0 ? net.said : g.name) || colour(s).name; let name = base; for (let i = 2; names.includes(name); i++) name = `${base} ${i}`; names[s] = name; }
     G.names = computers(names, G.g && G.g.phase !== 'over' ? G.bots : []);
@@ -457,7 +468,7 @@ export function play(game) {
   $('lobbyLeave').addEventListener('click', () => leave());
   document.addEventListener('pointerdown', () => sound.wake(), { once: true });
 
-  friendsList({ button: $('friendsBtn'), start: playWith });
+  friendsList({ button: $('friendsBtn'), start: playWith, most: PAIR ? 1 : 3 });
   const openLink = (at) => { history.replaceState(null, '', `#game=${at.room}`); openTable(at.room, at); }, first = roomInUrl('game');
   if (first) openLink(first); else { if (location.hash) history.replaceState(null, '', location.pathname + location.search); offerResume(); }
   addEventListener('hashchange', () => { const at = roomInUrl('game'); if (at && at.room !== net.code) { if (G.mode) goHome(); openLink(at); } });

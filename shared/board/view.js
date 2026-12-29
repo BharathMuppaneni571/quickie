@@ -8,7 +8,7 @@ const soft = (t) => t * t * (3 - 2 * t);
 const DETAIL = [{ ratio: 1.25, shadow: 0 }, { ratio: 1.6, shadow: 1024 }, { ratio: 2, shadow: 2048 }];
 
 export class View {
-  /** set: { half, die, piece, floor, tile, sun, build(view), where(seat, piece, at, g), path(ev, before), turnFor(seat) } */
+  /** set: { half, deep (a board longer than it is wide), bare (no die), turns (lie it sideways on a wide screen), tip and wideTip (how steeply it is seen), die, piece, floor, tile, sun, build(view), where(seat, piece, at, g), path(ev, before), turnFor(seat) } */
   constructor(holder, set, sound, detail) {
     Object.assign(this, { holder, set, sound, level: detail ?? 2, calm: still.matches, moves: [], pieces: new Map(), marks: [], can: [], dirty: true, slow: 0, dyes: [0, 1, 2, 3] });
     new ResizeObserver(() => this.resize()).observe(holder);
@@ -40,23 +40,23 @@ export class View {
   /** Stand so that the whole board shows, as large as the space between the names allows. */
   resize() {
     const W = this.holder.clientWidth, H = this.holder.clientHeight; if (!W || !H || !this.cam) return;
-    this.gl.setSize(W, H); const c = this.cam, S = this.set.half, land = W > H * 1.1, css = getComputedStyle(this.holder), px = (n) => parseFloat(css.getPropertyValue(n)) || 0;
-    const safe = { t: px('--st'), b: px('--sb'), l: px('--sl'), r: px('--sr') };
+    this.gl.setSize(W, H); const c = this.cam, land = W > H * 1.1, flip = land && !!this.set.turns, S = flip ? this.set.deep : this.set.half, D = flip ? this.set.half : this.set.deep || this.set.half, bare = !!this.set.bare, css = getComputedStyle(this.holder), px = (n) => parseFloat(css.getPropertyValue(n)) || 0;
+    const safe = { t: px('--st'), b: px('--sb'), l: px('--sl'), r: px('--sr') }; this.land = land; if (flip || this.set.turns) this.group.rotation.y = this.set.turnFor(this.seat, this);
     let box, tight = false, brief = false;
     if (land) { const side = clamp(W * 0.2, 104, 236); box = { x: side + safe.l, y: 6 + safe.t, w: W - side * 2 - safe.l - safe.r, h: H - 12 - safe.t - safe.b }; } else {
       const deck = this.set.deck, chip = deck ? 48 : H < 560 ? 44 : 56;
       // A tall board on a short screen: the names move up beside the menu, where the title was.
-      brief = !!deck && H - 50 - chip * 2 - 100 - safe.t - safe.b < (W - 6) * (this.set.deep || S) / S;
-      const head = (brief ? 6 : deck ? 50 : 54) + safe.t, want = Math.min(W - 6, (H - head - chip * 2) * 1.1) * 0.9; let low = deck ? 100 : 178; tight = !deck && H - head - chip * 2 - low - safe.b < want; if (tight) low = 40;
+      brief = !!deck && H - 50 - chip * 2 - (bare ? 88 : 100) - safe.t - safe.b < (W - 6) * D / S;
+      const head = (brief ? 6 : deck ? 50 : 54) + safe.t, want = Math.min(W - 6, (H - head - chip * 2) * 1.1) * 0.9; let low = bare ? (brief ? 10 : 88) : deck ? 100 : 178; tight = !deck && H - head - chip * 2 - low - safe.b < want; if (tight) low = 40;
       box = { x: 3, y: head + chip, w: W - 6, h: H - head - chip * 2 - low - safe.b };
     }
-    const tip = this.set.deck ? (land ? 72 : this.set.tip || 82) : land ? (H < 520 ? 56 : 50) : 68; c.fov = this.set.deck ? 24 : land ? 34 : 44; c.aspect = W / H;
-    const a = tip * Math.PI / 180, look = new V(0, 0, 0), p = new V(), D = this.set.deep || S, corners = [[-S, -D], [S, -D], [S, D], [-S, D]].flatMap(([x, z]) => [[x, 0, z], [x, this.high, z]]);
+    const tip = this.set.deck ? (land ? this.set.wideTip || 72 : this.set.tip || 82) : land ? (H < 520 ? 56 : 50) : 68; c.fov = this.set.deck ? 24 : land ? 34 : 44; c.aspect = W / H;
+    const a = tip * Math.PI / 180, look = new V(0, 0, 0), p = new V(), corners = [[-S, -D], [S, -D], [S, D], [-S, D]].flatMap(([x, z]) => [[x, 0, z], [x, this.high, z]]);
     const measure = (d) => { c.position.set(0, Math.sin(a) * d, Math.cos(a) * d); c.lookAt(look); c.updateMatrixWorld(); c.updateProjectionMatrix(); let l = 1e9, r = -1e9, t = 1e9, b = -1e9; for (const q of corners) { p.set(...q).project(c); const x = (p.x + 1) / 2 * W, y = (1 - p.y) / 2 * H; l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y); } return { l, r, t, b }; };
     let lo = S, hi = S * 60; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2, q = measure(m); if (q.r - q.l > box.w || q.b - q.t > box.h) lo = m; else hi = m; }
     const q = measure(hi), dx = box.x + box.w / 2 - (q.l + q.r) / 2, dy = box.y + (box.h - (q.b - q.t)) * 0.5 - q.t;
     c.projectionMatrix.elements[8] -= dx / W * 2; c.projectionMatrix.elements[9] += dy / H * 2; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
-    const edge = { l: q.l + dx, r: q.r + dx, t: q.t + dy, b: q.b + dy }, die = land ? [Math.min(W - safe.r - 70, (edge.r + W - safe.r) / 2 + 6), H * 0.5] : this.set.deck ? [W / 2, edge.b + 50] : tight ? [W / 2, edge.b + 24] : [W / 2, edge.b + 66 + clamp((H - safe.b - edge.b - 178) * 0.4, 0, 60)];
+    const edge = { l: q.l + dx, r: q.r + dx, t: q.t + dy, b: q.b + dy }, die = land ? [Math.min(W - safe.r - 70, (edge.r + W - safe.r) / 2 + 6), H * 0.5] : this.set.deck ? [W / 2, edge.b + (bare ? 26 : 50)] : tight ? [W / 2, edge.b + 24] : [W / 2, edge.b + 66 + clamp((H - safe.b - edge.b - 178) * 0.4, 0, 60)];
     this.tight = tight; this.land = land; this.edge = edge; this.diePx = die; this.dieAt.copy(this.floorAt(...die));
     // On short screens the die is drawn smaller, so that it fits between the names.
     const span = () => { const l = this.screen(this.dieAt), r = this.screen(p.copy(this.dieAt).setX(this.dieAt.x + this.set.die)); return Math.abs(r.x - l.x); }; this.dieSize = this.set.die * Math.min(1.5, Math.max(1, 40 / span())) * (tight ? 0.9 : 1); this.die.scale.setScalar(this.dieSize);
@@ -100,7 +100,7 @@ export class View {
 
   /** Put everything where this game has it, at once. */
   lay(g) {
-    this.hurry(); this.g = g; this.group.rotation.y = this.set.turnFor?.(this.seat) ?? 0;
+    this.hurry(); this.g = g; this.group.rotation.y = this.set.turnFor?.(this.seat, this) ?? 0;
     this.set.paint?.(this, this.dyes); const want = new Set();
     for (const s of g.seats) [g.at[s]].flat().forEach((_, i) => { const k = `${s}:${i}`; want.add(k); const dye = this.dyes[s], old = this.pieces.get(k); if (old && old.dye !== dye) { this.group.remove(old); this.pieces.delete(k); } if (!this.pieces.has(k)) { const m = this.set.makePiece?.(dye) || makePiece(COLOURS[dye]); m.dye = dye; this.group.add(m); this.pieces.set(k, m); } });
     for (const [k, m] of this.pieces) if (!want.has(k)) { this.group.remove(m); m.geometry.dispose(); this.pieces.delete(k); }
@@ -186,6 +186,7 @@ export class View {
 
   /** Light the pieces that can move and the squares they would reach. */
   offer(list, onPick) {
+    this.set.clear?.(this);
     for (const c of this.can) { c.mesh.position.y = c.home.y; this.group.remove(c.ring); c.ring.geometry.dispose(); c.ring.material.dispose(); } this.can = []; this.onPick = null; this.dirty = true;
     if (!list) return;
     this.can = list.map(({ key, to }) => {
@@ -196,6 +197,7 @@ export class View {
   }
   /** The movable piece nearest to a tap, or one whose landing square was tapped. */
   tap(x, y) {
+    if (this.set.tap) return this.set.tap(this, x, y);
     const r = this.holder.getBoundingClientRect(), v = new V(); let best = null, near = Math.max(34, (this.edge.r - this.edge.l) / 15 * 1.5);
     for (const c of this.can) for (const [o, h] of [[c.mesh, 0.5], [c.ring, 0]]) { o.getWorldPosition(v); v.y += h; const p = this.screen(v), d = Math.hypot(p.x - (x - r.left), p.y - (y - r.top)) * (h ? 1 : 1.25); if (d < near) { near = d; best = c; } }
     if (best && this.onPick) { const f = this.onPick; f(best.key); return true; } return false;

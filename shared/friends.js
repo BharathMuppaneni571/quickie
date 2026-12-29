@@ -39,15 +39,15 @@ export function roomInUrl(word) {
 /** Does this phone keep the game in that room? */
 export const leads = ({ room, toLead }) => friendsIn(room)?.lead ?? toLead;
 
-const GAMES = { carroms: 'Carroms', race: 'Hill Race', ludo: 'Ludo', snakes: 'Snakes and Ladders' };
+const GAMES = { carroms: 'Carroms', race: 'Hill Race', ludo: 'Ludo', snakes: 'Snakes and Ladders', daadi: 'Daadi' };
 function when(at) {
   const day = (t) => new Date(t).setHours(0, 0, 0, 0), days = Math.round((day(Date.now()) - day(at)) / 864e5);
   return days <= 0 ? 'today' : days === 1 ? 'yesterday' : days < 7 ? `${days} days ago` : `on ${new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}`;
 }
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
 
-/** The button that opens the list, and the list. `start(friend)` begins this page's game with them. */
-export function friendsList({ button, start }) {
+/** The button that opens the list, and the list. `start(friend)` begins this page's game with them. A game for two leaves out groups with `most` friends 1. */
+export function friendsList({ button, start, most = 3 }) {
   const sheet = el('dialog', 'sheet friends'), title = el('h2', '', 'Play again with'), rows = el('ul'), says = el('p', 'fine'), close = el('button', 'btn', 'Close');
   title.id = 'friendsTitle'; sheet.setAttribute('aria-labelledby', title.id); close.type = 'button'; close.addEventListener('click', () => sheet.close());
   sheet.append(title, says, rows, close); document.body.append(sheet);
@@ -62,8 +62,8 @@ export function friendsList({ button, start }) {
     li.append(go, off); return li;
   };
   button.addEventListener('click', () => {
-    const l = friends(); rows.replaceChildren(...l.map(row)); title.textContent = l.length ? 'Play again with' : 'Your friends';
-    says.textContent = l.length ? 'Tap a name to open your table. They join by tapping your name in the same game, or with the link you send.' : 'Everyone you play with by link shows up here, from all four games. Next time, one tap opens your table.';
+    const l = friends().filter((f) => f.names.length <= most); rows.replaceChildren(...l.map(row)); title.textContent = l.length ? 'Play again with' : 'Your friends';
+    says.textContent = l.length ? 'Tap a name to open your table. They join by tapping your name in the same game, or with the link you send.' : 'Everyone you play with by link shows up here, from all the games. Next time, one tap opens your table.';
     sheet.showModal(); sheet.scrollTop = 0;
   });
 }

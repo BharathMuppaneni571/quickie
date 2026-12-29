@@ -1,0 +1,21 @@
+{
+  "name": "Daadi",
+  "short_name": "Daadi",
+  "description": "Play Daadi with a friend by link.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#21130c",
+  "theme_color": "#21130c",
+  "icons": [
+    {
+      "src": "img/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "img/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
