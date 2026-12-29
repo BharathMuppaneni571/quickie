@@ -153,7 +153,7 @@ export class Stage {
     } else {
       // Held in road terms, so that the camera swings round each bend behind you.
       const H = this.held ||= { x: o.x * 0.9, h: 0 }; H.x = lerp(H.x, o.x * 0.9, snap ? 1 : Math.min(1, dt * 5)); H.h = lerp(H.h, o.h * 0.5, snap ? 1 : Math.min(1, dt * 4));
-      const back = 7.3 + tall * 1.5 - (o.kind === 'auto' ? 0.5 : 0), k = bend(START + o.d + 8), e = this.world.deck(o.d - back * Math.cos(H.h), clamp(H.x - back * Math.sin(H.h), -6.4, 6.4)), t = this.world.deck(o.d + 15, H.x * 0.6 + Math.sin(H.h) * 9 + k * 26);
+      const back = 7.3 + tall * 1.5 - (o.kind === 'auto' ? 0.5 : 0), k = bend(START + o.d + 8), e = this.world.deck(o.d - back * Math.cos(H.h), clamp(H.x - back * Math.sin(H.h), -6.4, 6.4)), t = this.world.deck(o.d + 15 - tall * 7.5, H.x * (0.6 + tall * 0.25) + Math.sin(H.h) * (9 - tall * 4) + k * (26 - tall * 20));
       this.eye.copy(e.p); this.eye.y += 2.35 + tall * 0.75; this.eye.y = Math.max(this.eye.y, this.world.G.h(this.eye.x, this.eye.z) + 1.2);
       this.look.copy(t.p); this.look.y += 1.1 - tall * 0.2; const jolt = o.dirt && o.v > 5 ? Math.sin(time.value * 53) * 0.03 : 0; this.eye.y += jolt;
       cam.fov = lerp(lerp(55, 64, quick), lerp(70, 78, quick), tall);
