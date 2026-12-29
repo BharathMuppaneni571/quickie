@@ -21,7 +21,7 @@ export function wake() {
       const n = ctx.sampleRate * 2, buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
       const noise = () => { const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.start(0, Math.random()); return s; };
       const loop = (type, f, q) => { const g = gain(0, out); noise().connect(filter(type, f, q, g)); return g; };
-      E = { buf, mine: engine(noise), other: engine(noise), road: loop('lowpass', 420, 0.3), dirt: loop('bandpass', 260, 0.8), skid: loop('bandpass', 1250, 3.2), rain: loop('highpass', 2600, 0.2), wind: loop('bandpass', 700, 0.4) };
+      E = { buf, mine: engine(noise), other: engine(noise), road: loop('lowpass', 420, 0.3), dirt: loop('bandpass', 260, 0.8), skid: loop('bandpass', 1250, 3.2), rain: loop('highpass', 2600, 0.2), wind: loop('bandpass', 700, 0.4), jet: loop('bandpass', 480, 0.6) };
     }
     if (ctx.state !== 'running') ctx.resume();
   } catch { ctx = null; }
@@ -44,14 +44,20 @@ function engine(noise) {
 export function hum(me, near, wet) {
   if (!E || !on) return;
   const t = ctx.currentTime, set = (g, v) => g.gain.setTargetAtTime(v, t, 0.07);
-  if (!me) { E.mine.set('car', 0, 0, 0); E.other.set('car', 0, 0, 0); for (const k of ['road', 'dirt', 'skid', 'rain', 'wind']) set(E[k], 0); return; }
+  if (!me) { E.mine.set('car', 0, 0, 0); E.other.set('car', 0, 0, 0); for (const k of ['road', 'dirt', 'skid', 'rain', 'wind', 'jet']) set(E[k], 0); return; }
   E.mine.set(me.kind, me.v, me.brake ? 0.1 : 1, 0.2);
   if (near) E.other.set(near.kind, near.v, 0.8, 0.13 * Math.max(0, 1 - Math.abs(near.d - me.d) / 45)); else E.other.set('car', 0, 0, 0);
-  const q = me.v / 40; set(E.road, 0.1 * q); set(E.dirt, me.dirt ? 0.5 * q : 0); set(E.wind, 0.07 * q * q); set(E.skid, me.dirt ? 0 : Math.max(0, Math.abs(me.slip) - 0.09) * (wet ? 0.35 : 0.9) * q); set(E.rain, wet ? 0.045 : 0);
+  const q = me.v / 40; set(E.road, 0.1 * q); set(E.dirt, me.dirt ? 0.5 * q : 0); set(E.wind, 0.07 * q * q); set(E.skid, me.dirt ? 0 : Math.max(0, Math.abs(me.slip) - 0.09) * (wet ? 0.35 : 0.9) * q); set(E.rain, wet ? 0.045 : 0); set(E.jet, me.burn > 0 ? 0.5 : near?.burn > 0 ? 0.2 * Math.max(0, 1 - Math.abs(near.d - me.d) / 45) : 0);
 }
 
 function tone(f, len, loud, type = 'triangle', delay = 0) { if (!E || !on) return; const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = gain(0, out); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + 0.008); g.gain.setValueAtTime(loud, t + len * 0.6); g.gain.exponentialRampToValueAtTime(0.001, t + len); o.connect(g); o.start(t); o.stop(t + len + 0.02); }
 export const count = (go) => tone(go ? 880 : 440, go ? 0.7 : 0.22, 0.32);
+/** The valve opens: a thump, then a rising rush over the engine. */
+export function nitro() {
+  if (!E || !on) return; const t = ctx.currentTime, s = ctx.createBufferSource(), g = gain(0, out), f = filter('bandpass', 300, 0.9, g); s.buffer = E.buf; s.loop = true; s.connect(f);
+  f.frequency.setValueAtTime(240, t); f.frequency.exponentialRampToValueAtTime(2600, t + 0.5); f.frequency.exponentialRampToValueAtTime(700, t + 2.2); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.7, t + 0.05); g.gain.exponentialRampToValueAtTime(0.001, t + 2.3); s.start(t); s.stop(t + 2.4);
+  tone(70, 0.3, 0.6, 'sine');
+}
 export const lap = () => { tone(660, 0.12, 0.2); tone(880, 0.2, 0.2, 'triangle', 0.12); };
 export const home = () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i === 3 ? 0.6 : 0.16, 0.24, 'triangle', i * 0.13));
 export function knock(force) {

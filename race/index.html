@@ -4,26 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Hill Race: race your friends by link</title>
-<meta name="description" content="Cars and autos on a hill road through the tea gardens. Send a link and race up to three friends, phone to phone.">
-<meta name="theme-color" content="#0a4a52">
+<meta name="description" content="Cars and autos on a gravel road up through the pine hills. Send a link and race up to three friends, phone to phone.">
+<meta name="theme-color" content="#15232a">
 <meta property="og:title" content="Hill Race">
-<meta property="og:description" content="Come and race me up through the tea gardens.">
+<meta property="og:description" content="Come and race me up through the pine hills.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://bharathmuppaneni571.github.io/quickie/race/img/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="img/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script type="importmap">{"imports":{"./js/drive.js":"./js/drive.js?r=2","./js/geo.js":"./js/geo.js?r=2","./js/plants.js":"./js/plants.js?r=2","./js/race.js":"./js/race.js?r=2","./js/sound.js":"./js/sound.js?r=2","./js/stage.js":"./js/stage.js?r=2","./js/town.js":"./js/town.js?r=2","./js/track.js":"./js/track.js?r=2","./js/vehicles.js":"./js/vehicles.js?r=2","./js/world.js":"./js/world.js?r=2","../shared/config.js":"../shared/config.js?r=1","../shared/link.js":"../shared/link.js?r=1"}}</script>
+<script type="importmap">{"imports":{"./js/drive.js":"./js/drive.js?r=3","./js/geo.js":"./js/geo.js?r=3","./js/ground.js":"./js/ground.js?r=3","./js/plants.js":"./js/plants.js?r=3","./js/race.js":"./js/race.js?r=3","./js/sky.js":"./js/sky.js?r=3","./js/sound.js":"./js/sound.js?r=3","./js/stage.js":"./js/stage.js?r=3","./js/town.js":"./js/town.js?r=3","./js/track.js":"./js/track.js?r=3","./js/vehicles.js":"./js/vehicles.js?r=3","./js/world.js":"./js/world.js?r=3","../shared/config.js":"../shared/config.js?r=1","../shared/link.js":"../shared/link.js?r=1","../shared/vendor/three.js":"../shared/vendor/three.js?r=4"}}</script>
 <link rel="preload" href="../shared/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/race.css?r=2">
+<link rel="stylesheet" href="css/race.css?r=3">
+<link rel="stylesheet" href="../shared/look.css?r=1">
 </head>
 <body data-screen="home">
 
 <main id="home" class="home">
   <div class="words" id="front">
     <h1>Hill Race</h1>
-    <p>Cars and autos, up through the tea gardens and back. Send the link and race up to three friends.</p>
+    <p>Cars and autos, up a gravel road through the pine hills. Send the link and race up to three friends.</p>
     <div class="actions">
       <button type="button" class="btn main" id="resume" hidden></button>
       <button type="button" class="btn main" id="goOnline">Race friends by link</button>
@@ -48,9 +49,10 @@
 <main id="race" class="race" hidden>
   <div id="view" class="view" role="img" aria-label="The road ahead"></div>
   <div class="hud" aria-hidden="true">
-    <div class="pos"><b id="pos"></b><small id="posNth"></small><span id="lap"></span></div>
+    <div class="pos"><b id="pos"></b><small id="posNth"></small><span id="posOf"></span></div>
+    <div class="plate" id="plate"><span><small>Lap</small><b id="lap"></b></span><span><small>Time</small><b id="clock"></b></span></div>
     <svg class="map" id="map"></svg>
-    <div class="kmh"><b id="kmh">0</b><small>km/h</small></div>
+    <div class="speed"><b id="kmh">0</b><small>km/h</small><i id="rush"></i></div>
     <div id="tags"></div>
     <div class="shout" id="shout"></div>
   </div>
@@ -58,6 +60,7 @@
   <button type="button" class="key left" id="keyL" aria-label="Steer left"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg></button>
   <button type="button" class="key right" id="keyR" aria-label="Steer right"><svg viewBox="0 0 24 24"><path d="m9 4 8 8-8 8"/></svg></button>
   <button type="button" class="key brake" id="keyB">Brake</button>
+  <button type="button" class="key nitro" id="keyN" aria-label="Nitro" hidden><svg viewBox="0 0 24 24"><path d="M13.500 2.500 6 13.500h5l-1 8 8-11.500h-5.500z"/></svg></button>
   <button type="button" class="menu-btn" id="menuBtn" aria-label="Menu"><span></span><span></span><span></span></button>
   <div class="loading" id="loading"><p id="loadWords">Laying the road</p><div class="bar"><i id="loadBar"></i></div></div>
 </main>
@@ -71,10 +74,11 @@
       <label><input type="radio" name="kind" value="auto"><span><img src="img/auto.jpg" alt="" width="480" height="300"><b>Auto</b><small>Quicker to pull away and turn</small></span></label>
     </fieldset>
     <div id="raceOptions">
-      <fieldset class="three"><legend>Light</legend>
+      <fieldset class="four"><legend>Weather</legend>
         <label><input type="radio" name="mood" value="morning" checked><span>Morning</span></label>
         <label><input type="radio" name="mood" value="monsoon"><span>Monsoon</span></label>
         <label><input type="radio" name="mood" value="dusk"><span>Evening</span></label>
+        <label><input type="radio" name="mood" value="snow"><span>Snow</span></label>
       </fieldset>
       <fieldset class="three"><legend>Laps</legend>
         <label><input type="radio" name="laps" value="1"><span>One</span></label>
@@ -109,9 +113,11 @@
 <dialog id="help" class="sheet">
   <h2 tabindex="-1" autofocus>How to drive</h2>
   <h3>Steer and brake</h3>
-  <p>You speed up by yourself. Hold the arrows to steer, and brake before the tight bends, where the red and white boards are. On a keyboard, use the arrow keys or A, D and S.</p>
-  <h3>Stay on the tar</h3>
-  <p>The red earth beside the road slows you down and slides more. The black and white blocks don't move.</p>
+  <p>You speed up by yourself. Hold the arrows to steer, and brake before the tight bends, where the red and white boards are. On a keyboard, use the left, right and down arrows, or A, D and S.</p>
+  <h3>Stay on the gravel</h3>
+  <p>The soft ground beside the road slows you down and slides more. The stone walls in the hamlet don't move.</p>
+  <h3>Nitro</h3>
+  <p>The ring round the bolt fills as you drive, a little quicker while you slide or sit behind someone. When it's full, tap it and the whole lot goes off at once. Then it fills again. On a keyboard, use the up arrow or W.</p>
   <h3>Tuck in behind</h3>
   <p>Sit close behind someone and you're out of the wind, so you go a little faster. Use it to pull past.</p>
   <h3>Car or auto</h3>
@@ -123,6 +129,6 @@
 
 <div class="toast" id="toast" role="status"></div>
 <noscript>Hill Race needs JavaScript to run.</noscript>
-<script type="module" src="js/main.js?r=2"></script>
+<script type="module" src="js/main.js?r=3"></script>
 </body>
 </html>

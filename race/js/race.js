@@ -5,7 +5,7 @@ import { LENGTH } from './track.js';
 import { KINDS, vehicle } from './drive.js';
 
 export const SEATS = 4;
-export const MOODS = ['morning', 'monsoon', 'dusk'];
+export const MOODS = ['morning', 'monsoon', 'dusk', 'snow'];
 export const LAPS = [1, 3, 5];
 export const AFTER_FIRST = 45000;        // how long the others get once someone is home
 
@@ -53,11 +53,11 @@ export function validRace(r) {
     && Array.isArray(r.done) && r.done.length === SEATS && r.done.every(time)
     && (r.result === null || (Array.isArray(r.result) && r.result.length <= SEATS && r.result.every((x) => x && seat(x.seat) && time(x.t))));
 }
-/** Where someone is, as sent: [d, x, v, h, c, steer, dirt, braking, when]. */
-export const pack = (o, when) => [o.d, o.x, o.v, o.h, o.c, o.st].map((v) => Math.round(v * 1000) / 1000).concat(o.dirt ? 1 : 0, o.brake ? 1 : 0, Math.round(when));
+/** Where someone is, as sent: [d, x, v, h, c, steer, dirt, 1 for braking or 2 for nitro, when]. */
+export const pack = (o, when) => [o.d, o.x, o.v, o.h, o.c, o.st].map((v) => Math.round(v * 1000) / 1000).concat(o.dirt ? 1 : 0, o.burn > 0 ? 2 : o.brake ? 1 : 0, Math.round(when));
 export function unpack(a) {
   if (!Array.isArray(a) || a.length !== 9 || !num(a[0], -200, 1e5) || !num(a[1], -12, 12) || !num(a[2], 0, 80) || !num(a[3], -2, 2) || !num(a[4], -2, 2) || !num(a[5], -1.1, 1.1) || !num(a[8], -1e6, 36e5)) return null;
-  return { d: a[0], x: a[1], v: a[2], h: a[3], c: a[4], st: a[5], slip: a[3] - a[4], dirt: a[6] === 1, brake: a[7] === 1, when: a[8] };
+  return { d: a[0], x: a[1], v: a[2], h: a[3], c: a[4], st: a[5], slip: a[3] - a[4], dirt: a[6] === 1, brake: a[7] === 1, burn: a[7] === 2 ? 1 : 0, when: a[8] };
 }
 
 /* ---------- words ---------- */

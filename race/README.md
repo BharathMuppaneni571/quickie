@@ -2,30 +2,34 @@
 
 **Play it now: [bharathmuppaneni571.github.io/quickie/race](https://bharathmuppaneni571.github.io/quickie/race/)**
 
-A race for two to four, phone to phone, on a hill road that climbs from a lakeside town through tea gardens and back. One of the games in [Quickie](../README.md).
+A race for two to four, phone to phone, on a gravel road that climbs from a lakeside hamlet through pine hills, under snow peaks, and back. One of the games in [Quickie](../README.md).
 
 - Cars and autos: cars have the higher top speed, autos pull away and turn quicker, and a lap takes about the same in either.
-- Morning, monsoon or evening light, over one, three or five laps. The monsoon road has less grip.
+- Nitro: the ring round the bolt fills as you drive, quicker while you slide or sit behind someone. One tap burns all of it, and then it fills again.
+- Morning, monsoon, evening or snow, over one, three or five laps. The monsoon road has less grip.
 - Whoever came last starts in front in the next race.
 - Someone who drops off can come back through the same link and carries on from where they were.
 - Practise on your own against three computer drivers.
 
-You speed up by yourself. Hold the arrows to steer and use the brake before tight bends. On a keyboard: arrow keys, or A, D and S.
+You speed up by yourself. Hold the arrows to steer and use the brake before tight bends. On a keyboard: arrow keys, or A, D and S, with the up arrow or W for the nitro.
 
 ## How it works
 
-Everything on the road is built in code with [three.js](https://threejs.org): there are no models or textures to download. Each phone drives its own vehicle and sends its place about fifteen times a second. Whoever made the link keeps the race: their phone passes the places on, sets the start by one shared clock and settles the result.
+The place is built in code with [three.js](https://threejs.org). Only the ground's textures and the two sculpted bodies are downloaded (about 800 kB, in `img/look/`). Each phone drives its own vehicle and sends its place about fifteen times a second. Whoever made the link keeps the race: their phone passes the places on, sets the start by one shared clock and settles the result.
 
-The picture steps itself down on phones that can't keep up, by drawing fewer dots, simpler shadows and lighter plants in the distance.
+The picture steps itself down on phones that can't keep up, by drawing fewer dots, less grass, simpler shadows and lighter plants in the distance.
 
 | File | What it does |
 | --- | --- |
 | `js/track.js` | The road, and the hills around it |
-| `js/drive.js` | How vehicles move, bump and tow, and the computer drivers |
+| `js/drive.js` | How vehicles move, bump, tow and burn nitro, and the computer drivers |
 | `js/race.js` | The grid, places and results, and checks on what other phones send |
-| `js/world.js`, `js/town.js`, `js/plants.js` | The place, in its three lights |
+| `js/world.js`, `js/town.js` | The place, in its four kinds of weather |
+| `js/ground.js` | Land, gravel road, and the grass that travels with the camera |
+| `js/plants.js` | Pines, trees, bushes and stones, each in three weights |
+| `js/sky.js` | Sky and snow peaks |
 | `js/vehicles.js` | The car and the auto |
-| `js/stage.js` | Camera, dust, rain and how much detail to draw |
+| `js/stage.js` | Camera, springs, dust, tracks, nitro flames, rain, snow and how much detail to draw |
 | `js/sound.js` | Engines, tyres and weather, made in code |
 | `js/main.js` | Screens, steering, and racing by link |
 

@@ -22,3 +22,4 @@ test('positions survive the trip, and nonsense does not', () => {
 });
 test('a race from another phone is checked', () => { const r = race(); assert.ok(R.validRace(JSON.parse(JSON.stringify(r)))); for (const bad of [null, {}, { ...r, laps: 99 }, { ...r, grid: [0, 1] }, { ...r, done: [1, 2, 3, 'x'] }, { ...r, mood: 'toString' }, { ...r, result: [{ seat: 9, t: 1 }] }]) assert.ok(!R.validRace(bad)); assert.ok(!R.validKind('constructor')); });
 test('times read as minutes, seconds and tenths', () => { assert.equal(R.clock(154130), '2:34.1'); assert.equal(R.clock(59999), '0:59.9'); });
+test('others hear when the nitro is burning', () => { const o = { d: 1, x: 0, v: 40, h: 0, c: 0, st: 0, dirt: false, brake: false, burn: 1.2 }; assert.equal(R.unpack(R.pack(o, 1)).burn, 1); assert.equal(R.unpack(R.pack({ ...o, burn: 0, brake: true }, 1)).burn, 0); });

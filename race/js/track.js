@@ -21,7 +21,7 @@ export function onRoad(s, x = 0, lift = 0) {
   p.addScaledVector(side, x).addScaledVector(n, lift);
   return { p, t, r: side, n, m: new THREE.Matrix4().makeBasis(side.clone().negate(), n, t).setPosition(p) };
 }
-const wild = (x, z) => {
+export const wild = (x, z) => {
   const climb = smooth(140, -190, z);
   let h = 5 + climb * 50 + (fbm(x * 0.0085 + 3, z * 0.0085 + 8, 4) - 0.42) * lerp(8, 74, climb);
   h += smooth(150, 330, Math.abs(x)) * 34 * smooth(190, 60, z) * (0.4 + fbm(x * 0.012, z * 0.012, 3));

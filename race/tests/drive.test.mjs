@@ -27,3 +27,9 @@ test('two vehicles come apart, and running into the back of someone costs speed'
 });
 test('the tow only works close behind', () => { const me = { d: 0, x: 0, v: 30 }; assert.ok(inTow(me, [{ d: 10, x: 0.5 }])); assert.ok(!inTow(me, [{ d: -10, x: 0 }])); assert.ok(!inTow(me, [{ d: 40, x: 0 }])); assert.ok(!inTow(me, [{ d: 10, x: 3 }])); });
 test('the road closes on itself', () => assert.ok(Math.abs(bend(0) - bend(LENGTH)) < 1e-9));
+test('nitro fills by itself, goes off all at once and fills again', () => {
+  const o = vehicle('car'), hold = () => { o.x = o.h = o.c = 0; }, run = (s, input) => { for (let t = 0; t < s; t += DT) { step(o, { steer: 0, ...input }, DT); hold(); } };
+  run(3, { boost: true }); assert.ok(o.n > 0.15 && o.n < 0.5 && !o.burn, 'nothing happens before it is full');
+  run(14, {}); assert.equal(o.n, 1); const before = o.v; step(o, { steer: 0, boost: true }, DT); assert.ok(o.n === 0 && o.burn > 2);
+  run(1.5, {}); assert.ok(o.v > before + 6, `${o.v} after ${before}`); run(5, {}); assert.ok(o.burn === 0 && o.n > 0.2 && o.v < 41);
+});

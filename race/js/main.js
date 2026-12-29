@@ -1,9 +1,10 @@
 import { Stage, PAINT } from './stage.js';
-import { step, bump, inTow, autopilot, KINDS, DT } from './drive.js';
+import { step, bump, inTow, autopilot, KINDS, NITRO, DT } from './drive.js';
 import { LENGTH, S } from './track.js';
 import * as R from './race.js';
 import { Link, newCode, cleanName } from '../../shared/link.js';
 import * as sound from './sound.js';
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 const $ = (id) => document.getElementById(id);
 const APP = 'breysonlabs-race-1';
@@ -30,7 +31,7 @@ const G = {
 /** The host (seat 0) keeps the race: guests talk only to the host, who passes it all on. */
 const net = { link: null, code: null, id: null, said: '', guests: [], peer: null, release: null };
 const isHost = () => G.seat === 0;
-const input = { left: false, right: false, brake: false };
+const input = { left: false, right: false, brake: false, boost: false };
 
 /* ---------- small things ---------- */
 
@@ -70,7 +71,7 @@ function begun() { $('loading').hidden = true; G.counted = 9; }
 function dressRace() {
   const race = G.race, mine = race.grid[G.seat] !== null;
   G.order = R.racing(race);
-  stage.setRacers(G.order.map((seat) => ({ seat, kind: G.kinds[seat] })));
+  stage.setRacers(G.order.map((seat) => ({ seat, kind: G.kinds[seat], near: seat === G.seat && mine })));
   G.me = mine ? Object.assign(R.onGrid(race, G.seat, G.kinds[G.seat]), { brake: false, slip: 0 }) : null;
   G.others = G.order.reduce((all, seat) => { if (seat !== G.seat || !mine) all[seat] = { kind: G.kinds[seat], shown: Object.assign(R.onGrid(race, seat, G.kinds[seat]), { slip: 0 }), told: null }; return all; }, []);
   // Back after a reload: carry on from where I was.
@@ -122,8 +123,9 @@ function advance(dt, t) {
     return Math.max(o.hit, into);
   };
   if (G.me) {
-    const over = G.homeAt !== null, want = over ? { ...autopilot(G.me, { skill: 0, wet }), brake: G.me.v > 17 } : { steer: (input.right ? 1 : 0) - (input.left ? 1 : 0), brake: input.brake };
-    const hit = drive(G.me, G.seat, want); if (hit > 1.6 && performance.now() - (G.knocked || 0) > 220) { G.knocked = performance.now(); sound.knock(hit); if (hit > 4) navigator.vibrate?.(Math.min(60, hit * 6)); }
+    const over = G.homeAt !== null, want = over ? { ...autopilot(G.me, { skill: 0, wet }), brake: G.me.v > 17 } : { steer: (input.right ? 1 : 0) - (input.left ? 1 : 0), brake: input.brake, boost: input.boost };
+    const had = G.me.burn > 0, hit = drive(G.me, G.seat, want); if (G.me.burn > 0 && !had) { input.boost = false; sound.nitro(); navigator.vibrate?.([30, 30, 60]); }
+    if (hit > 1.6 && performance.now() - (G.knocked || 0) > 220) { G.knocked = performance.now(); sound.knock(hit); if (hit > 4) navigator.vibrate?.(Math.min(60, hit * 6)); }
     const lap = R.lapOf(G.race, G.me.d); if (lap > G.lap && !over) { G.lap = lap; shout(lap === G.race.laps ? 'Last lap' : `Lap ${lap}`); sound.lap(); }
   }
   if (G.mode === 'solo') for (const s of G.order) if (s !== G.seat) { const o = G.others[s], home = G.race.done[s] !== null, w = autopilot(o.shown, { skill: o.skill, lane: o.lane, wet }); drive(o.shown, s, home ? { ...w, brake: o.shown.v > 17 } : w); }
@@ -150,7 +152,7 @@ function glide(o, t, dt) {
   const q = o.told; if (!q) return;
   const age = Math.min(1.2, Math.max(0, (t - q.when) / 1000)), to = { d: q.d + q.v * age, x: Math.min(7, Math.max(-7, q.x + q.v * Math.sin(q.c) * Math.min(age, 0.3))) }, s = o.shown, k = 1 - Math.exp(-dt * 9);
   if (Math.abs(to.d - s.d) > 30) { s.d = to.d; s.x = to.x; } else { s.d += s.v * dt; s.d += (to.d - s.d) * k; s.x += (to.x - s.x) * k; }
-  s.v += (q.v - s.v) * k; s.h += (q.h - s.h) * k; s.st += (q.st - s.st) * k; s.c = q.c; s.slip = q.slip; s.dirt = q.dirt;
+  s.v += (q.v - s.v) * k; s.h += (q.h - s.h) * k; s.st += (q.st - s.st) * k; s.c = q.c; s.slip = q.slip; s.dirt = q.dirt; s.burn = q.burn;
 }
 
 /* ---------- on the screen ---------- */
@@ -165,10 +167,13 @@ function hud(t, seen) {
   if (t > -3000 && t < 0 && count !== G.counted) { G.counted = count; shout(String(count), 950); sound.count(false); }
   if (t >= 0 && G.counted > 0) { G.counted = 0; if (t < 1500) { shout('Go', 900); sound.count(true); } }
   if (G.me) {
-    const at = order.indexOf(G.seat); say('pos', String(at + 1)); say('posNth', R.nth(at).slice(1));
-    say('lap', G.homeAt !== null ? R.clock(G.homeAt) : `Lap ${R.lapOf(race, G.me.d)} of ${race.laps}`);
-  } else { say('pos', ''); say('posNth', ''); say('lap', `Lap ${R.lapOf(race, eye.d)} of ${race.laps}`); }
-  say('kmh', String(Math.round(eye.v * 3.6)));
+    const at = order.indexOf(G.seat); say('pos', String(at + 1)); say('posNth', R.nth(at).slice(1)); say('posOf', G.order.length > 1 ? `of ${G.order.length}` : '');
+  } else { say('pos', ''); say('posNth', ''); say('posOf', ''); }
+  $('plate').classList.toggle('top', !G.me); say('lap', `${R.lapOf(race, (G.me || eye).d)} of ${race.laps}`); say('clock', R.clock(Math.max(0, G.homeAt ?? t)));
+  const full = !!G.me && G.homeAt === null, n = full ? Math.round((G.me.burn > 0 ? G.me.burn / NITRO.long : G.me.n) * 100) : 0, key = $('keyN');
+  key.hidden = !full; if (key.dataset.n !== String(n)) { key.dataset.n = n; key.style.setProperty('--n', n); }
+  key.classList.toggle('full', full && G.me.n >= 1); key.classList.toggle('fire', full && G.me.burn > 0);
+  say('kmh', String(Math.round(eye.v * 3.6))); $('rush').style.setProperty('--v', Math.min(1, eye.v / 46).toFixed(2));
   let note = '';
   if (G.mode === 'online') {
     if (!isHost() && !net.peer) note = net.gone ? `${G.names[0]} has left, so the race can't be finished.` : `The line to ${G.names[0]} dropped. Keep going, it picks up by itself.`;
@@ -181,7 +186,7 @@ function hud(t, seen) {
   const w = $('view').clientWidth, h = $('view').clientHeight, used = [];
   G.order.map((s, i) => ({ s, i, p: s === G.seat && G.me ? null : stage.above(i) })).sort((a, b) => (a.p?.far ?? 1e9) - (b.p?.far ?? 1e9)).forEach(({ s, p }) => {
     const e = G.tags[s]; if (!e) return; const near = p && p.far < 130 && t > -9000; e.hidden = !near; if (!near) return;
-    let x = p.x * w, y = p.y * h; for (const u of used) if (Math.abs(u.x - x) < (u.w + e.wide) / 2 + 4 && Math.abs(u.y - y) < 27) y = u.y - 28; used.push({ x, y, w: e.wide });
+    let x = clamp(p.x * w, e.wide / 2 + 4, w - e.wide / 2 - 4), y = p.y * h; for (const u of used) if (Math.abs(u.x - x) < (u.w + e.wide) / 2 + 4 && Math.abs(u.y - y) < 27) y = u.y - 28; used.push({ x, y, w: e.wide });
     e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`;
   });
   G.dots.forEach((c, i) => { const s = G.order[i], q = S[Math.floor((((58 + d[s]) / LENGTH) % 1 + 1) % 1 * S.length) % S.length].p; c.setAttribute('cx', q.x.toFixed(1)); c.setAttribute('cy', q.z.toFixed(1)); });
@@ -204,6 +209,8 @@ function drawMap() {
 /** The two arrows work as one pad: slide a thumb from one to the other without lifting. */
 const thumbs = new Map();
 function feel() { const v = [...thumbs.values()]; for (const k of ['left', 'right', 'brake']) { const on = v.includes(k) || keys.has(k); input[k] = on; } $('keyL').classList.toggle('on', input.left); $('keyR').classList.toggle('on', input.right); $('keyB').classList.toggle('on', input.brake); }
+/** One tap, and only when it is full. */
+const fire = () => { if (G.me && G.me.n >= 1 && G.homeAt === null) input.boost = true; };
 function press(e) {
   const r = $('race').getBoundingClientRect(), L = $('keyL').getBoundingClientRect(), K = $('keyR').getBoundingClientRect(), B = $('keyB').getBoundingClientRect(), mid = (L.right + K.left) / 2;
   if (e.clientY < L.top - 60) return null;
@@ -212,21 +219,23 @@ function press(e) {
 }
 $('race').addEventListener('pointerdown', (e) => {
   if (e.target.closest('.menu-btn, .loading, dialog')) return;
-  sound.wake(); const k = press(e); if (!k) return;
+  sound.wake(); const N = $('keyN').getBoundingClientRect(); if (N.width && Math.hypot(e.clientX - N.x - N.width / 2, e.clientY - N.y - N.height / 2) < N.width / 2 + 10) { e.preventDefault(); fire(); return; }
+  const k = press(e); if (!k) return;
   e.preventDefault(); thumbs.set(e.pointerId, k); feel();
 });
 addEventListener('pointermove', (e) => { if (!thumbs.has(e.pointerId)) return; const was = thumbs.get(e.pointerId); if (was === 'brake') return; const k = press(e); if (k === 'left' || k === 'right') { thumbs.set(e.pointerId, k); if (k !== was) feel(); } });
 for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, (e) => { if (thumbs.delete(e.pointerId)) feel(); });
 $('race').addEventListener('contextmenu', (e) => e.preventDefault());
 $('race').addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
-const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowDown: 'brake', KeyS: 'brake', Space: 'brake' }, keys = new Set();
+const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowDown: 'brake', KeyS: 'brake', Space: 'brake' }, NITROKEYS = ['ArrowUp', 'KeyW', 'ShiftLeft', 'ShiftRight', 'KeyN'], keys = new Set();
 addEventListener('keydown', (e) => {
   if (document.body.dataset.screen !== 'race' || document.querySelector('dialog[open]')) return;
   if (e.code === 'Escape') { openMenu(); return; }
+  if (NITROKEYS.includes(e.code)) { e.preventDefault(); sound.wake(); fire(); return; }
   const k = KEYS[e.code]; if (!k || (e.target.closest?.('button') && e.code === 'Space')) return; e.preventDefault(); sound.wake(); keys.add(k); feel();
 });
 addEventListener('keyup', (e) => { const k = KEYS[e.code]; if (k) { keys.delete(k); feel(); } });
-const letGo = () => { thumbs.clear(); keys.clear(); feel(); };
+const letGo = () => { input.boost = false; thumbs.clear(); keys.clear(); feel(); };
 addEventListener('blur', letGo);
 
 /* ---------- the end of a race ---------- */
@@ -490,7 +499,7 @@ function preload() { if (document.body.dataset.screen === 'home' && G.mode === '
 /* ---------- the lobby ---------- */
 
 function showLobby() { closeSheets(); $('front').hidden = true; $('lobby').hidden = false; show('home'); lobbyWords(); }
-const MOOD = { morning: 'Morning', monsoon: 'Monsoon', dusk: 'Evening' };
+const MOOD = { morning: 'Morning', monsoon: 'Monsoon', dusk: 'Evening', snow: 'Snow' };
 function lobbyWords() {
   if (G.mode !== 'online' || $('lobby').hidden) return;
   const lead = isHost(), n = G.here.filter(Boolean).length, met = lead || !!net.peer;
