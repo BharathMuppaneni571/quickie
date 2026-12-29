@@ -44,7 +44,8 @@ What a flat screen can't show:
 | `js/board.js` | Measurements, the opening arrangement, where the striker and dues may go |
 | `js/physics.js` | Friction, spin and collisions. Uses only arithmetic that every browser computes identically |
 | `js/rules.js` | The laws, as a pure state machine |
-| `js/draw.js`, `js/sound.js` | The board and its sounds, all made in code |
+| `js/draw.js`, `js/wood.js` | The board, its timber and the coins, all drawn in code |
+| `js/sound.js`, `sounds/` | The strike, coin, frame and pocket sounds |
 | `js/net.js`, `js/config.js` | The phone-to-phone link |
 | `js/words.js` | What the players are told |
 | `js/main.js` | Touch, turns, screens |
@@ -52,3 +53,4 @@ What a flat screen can't show:
 `npm test` checks the laws one by one and plays whole matches. `npm start` serves the game at http://localhost:8080.
 
 Typeface: Anek Latin (Open Font License). Connection library: Trystero (MIT). Licences sit beside the files.
+Sounds: cut from recordings by Kenney (CC0); sources in [sounds/README.md](sounds/README.md).

@@ -5,6 +5,7 @@ import {
   HALF, FRAME, POCKETS, POCKET_R, POCKET_AT, MAN_R, STRIKER_R, BASE_LOWER, BASE_GAP,
   BASE_Y, BASE_CIRCLE_R, BASE_CIRCLE_RED_R, BASE_CIRCLE_X, CENTRE_R, OUTER_R,
 } from './board.js';
+import { timber } from './wood.js';
 
 const SPAN = (HALF + FRAME) * 2;
 const TAU = Math.PI * 2;
@@ -45,6 +46,7 @@ export class Table {
     this.k = px / SPAN;
     this.wood = paintBoard(px, this.k);
     this.shade = paintLamp(px);
+    this.sheen = paintSheen(px, this.k);
     const men = MAN_R * this.k, st = STRIKER_R * this.k;
     this.sprites = {
       w: paintMan(men, 'w'), b: paintMan(men, 'b'), q: paintMan(men, 'q'), s: paintStriker(st),
@@ -89,6 +91,9 @@ export class Table {
 
     // The lamp leans over whoever is on strike.
     g.rotate(-this.angle);
+    // Daylight on the rail stays put while the board turns, and only fits it square on.
+    const square = Math.abs(Math.cos(this.angle)) ** 12;
+    if (square > 0.01) { g.globalAlpha = square; g.drawImage(this.sheen, -px / 2, -px / 2); g.globalAlpha = 1; }
     g.save();
     g.beginPath();
     g.roundRect(-px / 2, -px / 2, px, px, 2.2 * k);
@@ -231,87 +236,30 @@ export class Table {
 /* ---------- things painted once ---------- */
 
 function paintBoard(px, k) {
-  const c = surface(px), g = c.getContext('2d'), rand = seeded(7);
+  const c = surface(px), g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(timber(px), 0, 0, px, px);
   g.translate(px / 2, px / 2);
   g.scale(k, k);
-  const R = HALF + FRAME;
 
-  // Frame: four lengths of rosewood, mitred at the corners.
-  g.save();
-  g.beginPath(); g.roundRect(-R, -R, R * 2, R * 2, 2.2); g.clip();
-  for (let side = 0; side < 4; side++) {
-    g.save();
-    g.rotate((side * Math.PI) / 2);
-    g.beginPath();
-    g.moveTo(-R, -R); g.lineTo(R, -R); g.lineTo(HALF, -HALF); g.lineTo(-HALF, -HALF); g.closePath();
-    g.clip();
-    const lit = [0.12, -0.02, -0.08, 0.02][side];
-    const w = g.createLinearGradient(0, -R, 0, -HALF);
-    w.addColorStop(0, '#4a1a13'); w.addColorStop(0.16, '#6e2c1d'); w.addColorStop(0.55, '#5a2117');
-    w.addColorStop(0.86, '#43160f'); w.addColorStop(1, '#260b07');
-    g.fillStyle = w; g.fillRect(-R, -R, R * 2, FRAME);
-    for (let i = 0; i < 90; i++) {
-      const y = -R + rand() * FRAME, x = -R + rand() * R * 1.7, l = 8 + rand() * 40;
-      g.strokeStyle = rand() < 0.6 ? `rgba(24,6,3,${0.1 + rand() * 0.25})` : `rgba(196,104,62,${0.04 + rand() * 0.12})`;
-      g.lineWidth = 0.04 + rand() * 0.12;
-      g.beginPath(); g.moveTo(x, y);
-      g.bezierCurveTo(x + l * 0.3, y + (rand() - 0.5) * 0.5, x + l * 0.7, y + (rand() - 0.5) * 0.5, x + l, y + (rand() - 0.5) * 0.3);
-      g.stroke();
-    }
-    g.fillStyle = lit > 0 ? `rgba(255,214,170,${lit})` : `rgba(0,0,0,${-lit})`;
-    g.fillRect(-R, -R, R * 2, FRAME);
-    // A line of light along the rounded top of the rail.
-    const top = g.createLinearGradient(0, -R + 0.7, 0, -R + 2.1);
-    top.addColorStop(0, 'rgba(255,220,190,0)'); top.addColorStop(0.5, `rgba(255,220,190,${0.2 + lit})`); top.addColorStop(1, 'rgba(255,220,190,0)');
-    g.fillStyle = top; g.fillRect(-R, -R, R * 2, FRAME);
-    g.restore();
-  }
-  g.strokeStyle = 'rgba(16,4,2,.55)'; g.lineWidth = 0.1;
-  for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-    g.beginPath(); g.moveTo(sx * R, sy * R); g.lineTo(sx * HALF, sy * HALF); g.stroke();
-  }
-  g.restore();
-
-  // Playing surface: pale ply with long, quiet figure in the grain.
-  g.save();
-  g.beginPath(); g.rect(-HALF, -HALF, HALF * 2, HALF * 2); g.clip();
-  const ply = g.createLinearGradient(-HALF, 0, HALF, 0);
-  for (const [at, col] of [[0, '#e2bd83'], [0.18, '#ebca94'], [0.36, '#e4c088'], [0.55, '#eece9a'], [0.74, '#e6c38b'], [1, '#e0ba80']]) ply.addColorStop(at, col);
-  g.fillStyle = ply; g.fillRect(-HALF, -HALF, HALF * 2, HALF * 2);
-  for (let i = 0; i < 260; i++) {
-    const x = -HALF + rand() * HALF * 2;
-    g.strokeStyle = rand() < 0.7 ? `rgba(146,92,40,${0.03 + rand() * 0.07})` : `rgba(255,240,205,${0.05 + rand() * 0.1})`;
-    g.lineWidth = 0.05 + rand() * 0.22;
-    const s1 = (rand() - 0.5) * 2.4, s2 = (rand() - 0.5) * 2.4;
-    g.beginPath(); g.moveTo(x, -HALF);
-    g.bezierCurveTo(x + s1, -12, x + s2, 12, x + (rand() - 0.5) * 1.6, HALF); g.stroke();
-  }
-  // Cathedral figure, where the saw met the heart of the log.
-  for (const [cx, base, dir] of [[-15, 40, -1], [17, -41, 1]]) {
-    for (let i = 0; i < 15; i++) {
-      const w = 1.2 + i * 0.95, h = 74 - i * 4.2;
-      g.strokeStyle = `rgba(150,94,42,${0.09 - i * 0.004})`; g.lineWidth = 0.16 + rand() * 0.18;
-      g.beginPath(); g.moveTo(cx - w, base);
-      g.bezierCurveTo(cx - w * 0.92, base + dir * h * 0.75, cx - w * 0.3, base + dir * h, cx, base + dir * h);
-      g.bezierCurveTo(cx + w * 0.3, base + dir * h, cx + w * 0.92, base + dir * h * 0.75, cx + w, base);
-      g.stroke();
-    }
-  }
-
-  drawMarkings(g);
-
-  // The frame's own shadow on the ply.
-  for (let side = 0; side < 4; side++) {
-    g.save(); g.rotate((side * Math.PI) / 2);
-    const d = [1.9, 1.1, 0.7, 1.3][side];
-    const sh = g.createLinearGradient(0, -HALF, 0, -HALF + d);
-    sh.addColorStop(0, 'rgba(52,20,6,.55)'); sh.addColorStop(0.35, 'rgba(52,20,6,.2)'); sh.addColorStop(1, 'rgba(52,20,6,0)');
-    g.fillStyle = sh; g.fillRect(-HALF, -HALF, HALF * 2, d);
-    g.restore();
-  }
-  g.restore();
+  // The markings are inked under the lacquer, so a little of the grain shows through.
+  g.globalAlpha = 0.93;
+  g.drawImage(markings(px, k), -HALF - FRAME, -HALF - FRAME, SPAN, SPAN);
+  g.globalAlpha = 1;
 
   for (const q of POCKETS) paintPocket(g, q);
+
+  // Round the frame's outer corners.
+  g.globalCompositeOperation = 'destination-in';
+  g.beginPath(); g.roundRect(-SPAN / 2, -SPAN / 2, SPAN, SPAN, 2.2); g.fill();
+  return c;
+}
+
+function markings(px, k) {
+  const c = surface(px), g = c.getContext('2d');
+  g.translate(px / 2, px / 2);
+  g.scale(k, k);
+  drawMarkings(g);
   return c;
 }
 
@@ -380,27 +328,85 @@ function head(g, x, y, a, l) {
 }
 
 function paintPocket(g, q) {
-  g.save(); g.translate(q.x, q.y);
-  g.beginPath(); g.arc(0, 0, POCKET_R, 0, TAU);
-  const deep = g.createRadialGradient(0.25, 0.4, 0.2, 0, 0, POCKET_R);
-  deep.addColorStop(0, '#2b1a12'); deep.addColorStop(0.62, '#170b07'); deep.addColorStop(1, '#080302');
-  g.fillStyle = deep; g.fill();
-  g.save(); g.clip();
-  // Net.
-  g.strokeStyle = 'rgba(226,196,150,.17)'; g.lineWidth = 0.09;
-  for (let i = -5; i <= 5; i++) {
-    g.beginPath(); g.moveTo(i * 0.62 - 3, -3); g.quadraticCurveTo(i * 0.5, 0.4, i * 0.62 + 3, 3); g.stroke();
-    g.beginPath(); g.moveTo(i * 0.62 + 3, -3); g.quadraticCurveTo(i * 0.5, 0.4, i * 0.62 - 3, 3); g.stroke();
+  const R = POCKET_R, out = Math.atan2(q.y, q.x);       // away from the middle of the board
+  g.save(); g.translate(q.x, q.y); g.rotate(out);
+  // The edge of the hole is worn a little darker.
+  const worn = g.createRadialGradient(0, 0, R, 0, 0, R + 0.7);
+  worn.addColorStop(0, 'rgba(70,30,8,.5)'); worn.addColorStop(0.3, 'rgba(70,30,8,.16)'); worn.addColorStop(1, 'rgba(70,30,8,0)');
+  g.fillStyle = worn; g.beginPath(); g.arc(0, 0, R + 0.7, 0, TAU); g.fill();
+
+  g.beginPath(); g.arc(0, 0, R, 0, TAU); g.clip();
+  // From above the middle of the board you see the far wall of the hole: the ply's own layers.
+  g.fillStyle = '#1c0e07'; g.fillRect(-R, -R, R * 2, R * 2);
+  const layers = ['#d9ac6c', '#8a5528', '#c08f52', '#74441f', '#a87741', '#5b3317'];
+  layers.forEach((col, i) => {
+    g.fillStyle = col;
+    g.beginPath(); g.arc(-i * 0.1, 0, R, 0, TAU); g.arc(-(i + 1) * 0.1, 0, R - 0.015 * i, 0, TAU, true); g.fill('evenodd');
+  });
+  // Below it, the net.
+  const cx = -layers.length * 0.1, r = R - 0.06;
+  g.beginPath(); g.arc(cx, 0, r, 0, TAU); g.clip();
+  const deep = g.createRadialGradient(cx - 0.3, 0, 0.2, cx, 0, r);
+  deep.addColorStop(0, '#0b0503'); deep.addColorStop(0.7, '#1a0d07'); deep.addColorStop(1, '#2a160b');
+  g.fillStyle = deep; g.fillRect(-R - 1, -R, R * 2 + 1, R * 2);
+  // Knotted cord: two sets of spirals that cross, drawn in as they go down.
+  g.lineCap = 'round';
+  for (const [w, col, off] of [[0.17, 'rgba(0,0,0,.55)', 0.07], [0.115, '', 0]]) {
+    for (const hand of [1, -1]) for (let i = 0; i < 14; i++) {
+      const a0 = (i / 14) * TAU;
+      let from = null;
+      for (let t = 0; t <= 1.001; t += 0.125) {
+        const rr = r * (1 - 0.74 * t), a = a0 + hand * t * 1.35;
+        const at = [cx - 0.35 * t + Math.cos(a) * rr + off, Math.sin(a) * rr + off];
+        if (from) {
+          g.lineWidth = w * (1 - 0.35 * t);
+          g.strokeStyle = col || `rgba(${230 - 110 * t | 0},${212 - 112 * t | 0},${176 - 104 * t | 0},${0.95 - 0.3 * t})`;
+          g.beginPath(); g.moveTo(...from); g.lineTo(...at); g.stroke();
+        }
+        from = at;
+      }
+    }
   }
-  const lip = g.createRadialGradient(0, 0.35, POCKET_R * 0.7, 0, 0, POCKET_R);
-  lip.addColorStop(0, 'rgba(0,0,0,0)'); lip.addColorStop(1, 'rgba(0,0,0,.75)');
-  g.fillStyle = lip; g.fillRect(-3, -3, 6, 6);
+  // The near lip throws the net into shade.
+  const shade = g.createLinearGradient(-R - 0.6, 0, R, 0);
+  shade.addColorStop(0, 'rgba(8,3,1,.7)'); shade.addColorStop(0.45, 'rgba(8,3,1,.24)'); shade.addColorStop(1, 'rgba(8,3,1,0)');
+  g.fillStyle = shade; g.fillRect(-R - 1, -R, R * 2 + 1, R * 2);
   g.restore();
-  g.strokeStyle = 'rgba(74,38,18,.95)'; g.lineWidth = 0.2;
-  g.beginPath(); g.arc(0, 0, POCKET_R, 0, TAU); g.stroke();
-  g.strokeStyle = 'rgba(255,232,190,.5)'; g.lineWidth = 0.1;
-  g.beginPath(); g.arc(0, 0, POCKET_R + 0.12, 0.35, 1.9); g.stroke();
+  // Light on the near lip.
+  g.save(); g.translate(q.x, q.y); g.rotate(out);
+  g.strokeStyle = 'rgba(255,238,205,.55)'; g.lineWidth = 0.09;
+  g.beginPath(); g.arc(0, 0, R + 0.03, Math.PI * 0.62, Math.PI * 1.38); g.stroke();
+  g.strokeStyle = 'rgba(60,26,8,.6)'; g.lineWidth = 0.08;
+  g.beginPath(); g.arc(0, 0, R + 0.02, -Math.PI * 0.5, Math.PI * 0.5); g.stroke();
   g.restore();
+}
+
+/** Daylight from a window behind the far player, caught by the polished rail. */
+function paintSheen(px, k) {
+  const c = surface(px), g = c.getContext('2d'), R = HALF + FRAME;
+  g.translate(px / 2, px / 2); g.scale(k, k);
+  g.beginPath(); g.roundRect(-R, -R, R * 2, R * 2, 2.2); g.rect(-HALF, -HALF, HALF * 2, HALF * 2); g.clip('evenodd');
+  const band = (x, y, w, h, across, stops) => {
+    const l = across ? g.createLinearGradient(x, 0, x + w, 0) : g.createLinearGradient(0, y, 0, y + h);
+    for (const [at, col] of stops) l.addColorStop(at, col);
+    g.fillStyle = l; g.fillRect(x, y, w, h);
+  };
+  // The outer round-over faces the window at the top and turns away from it at the bottom.
+  band(-R, -R, R * 2, 1.7, false, [[0, 'rgba(255,240,218,0)'], [0.34, 'rgba(255,240,218,.5)'], [0.55, 'rgba(255,240,218,.16)'], [1, 'rgba(255,240,218,0)']]);
+  band(-R, -R, 1.5, R * 2, true, [[0, 'rgba(255,240,218,0)'], [0.4, 'rgba(255,240,218,.24)'], [1, 'rgba(255,240,218,0)']]);
+  band(-R, R - 1.9, R * 2, 1.9, false, [[0, 'rgba(10,2,0,0)'], [1, 'rgba(10,2,0,.6)']]);
+  band(R - 1.4, -R, 1.4, R * 2, true, [[0, 'rgba(10,2,0,0)'], [1, 'rgba(10,2,0,.4)']]);
+  // The inner round-over of the near rail looks back at the window.
+  band(-HALF - 0.8, HALF + 0.45, HALF * 2 + 1.6, 0.9, false, [[0, 'rgba(255,240,218,0)'], [0.45, 'rgba(255,240,218,.42)'], [1, 'rgba(255,240,218,0)']]);
+  band(HALF + 0.45, -HALF - 0.8, 0.8, HALF * 2 + 1.6, true, [[0, 'rgba(255,240,218,0)'], [0.45, 'rgba(255,240,218,.2)'], [1, 'rgba(255,240,218,0)']]);
+  // The window itself, stretched along the polish of the far and near rails.
+  for (const [y, at, wide, a] of [[-R, -13, 17, 0.2], [HALF, 9, 24, 0.12]]) {
+    g.save(); g.translate(at, y + FRAME * 0.52); g.scale(wide, FRAME * 0.34);
+    const l = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    l.addColorStop(0, `rgba(255,244,226,${a})`); l.addColorStop(0.5, `rgba(255,244,226,${a * 0.55})`); l.addColorStop(1, 'rgba(255,244,226,0)');
+    g.fillStyle = l; g.fillRect(-1, -1, 2, 2); g.restore();
+  }
+  return c;
 }
 
 function paintLamp(px) {
@@ -409,8 +415,8 @@ function paintLamp(px) {
   l.addColorStop(0, 'rgba(255,236,190,.16)');
   l.addColorStop(0.2, 'rgba(255,226,170,.05)');
   l.addColorStop(0.34, 'rgba(40,18,8,.05)');
-  l.addColorStop(0.62, 'rgba(24,10,8,.29)');
-  l.addColorStop(1, 'rgba(14,6,8,.52)');
+  l.addColorStop(0.62, 'rgba(24,10,8,.22)');
+  l.addColorStop(1, 'rgba(14,6,8,.44)');
   g.fillStyle = l; g.fillRect(0, 0, n, n);
   return c;
 }

@@ -3,7 +3,7 @@
 // Sizes follow Section I of the Laws of Carrom; see README.md.
 
 export const HALF = 37;                 // playing surface is 74 x 74
-export const FRAME = 4.6;               // drawn frame (real ones are 6.35 to 7.6)
+export const FRAME = 5.4;               // drawn frame (real ones are 6.35 to 7.6)
 export const POCKET_R = 2.225;          // 4.45 across
 export const POCKET_AT = HALF - POCKET_R;
 export const MAN_R = 1.55;
