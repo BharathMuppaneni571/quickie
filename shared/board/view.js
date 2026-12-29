@@ -1,0 +1,170 @@
+// The picture: where the camera stands, the die in flight, pieces hopping along, and finding what was tapped.
+// Nothing is drawn while nothing moves, so a phone stays cool on a long game.
+
+import { THREE, COLOURS, clamp, lerp, buildRoom, makePiece, makeDie, showing, resting, flat } from './table.js';
+
+const V = THREE.Vector3, still = matchMedia('(prefers-reduced-motion: reduce)');
+const soft = (t) => t * t * (3 - 2 * t);
+const DETAIL = [{ ratio: 1.25, shadow: 0 }, { ratio: 1.6, shadow: 1024 }, { ratio: 2, shadow: 2048 }];
+
+export class View {
+  /** set: { half, die, piece, floor, tile, sun, build(view), where(seat, piece, at, g), path(ev, before), turnFor(seat) } */
+  constructor(holder, set, sound, detail) {
+    Object.assign(this, { holder, set, sound, level: detail ?? 2, calm: still.matches, moves: [], pieces: new Map(), marks: [], can: [], dirty: true, slow: 0 });
+    new ResizeObserver(() => this.resize()).observe(holder);
+  }
+
+  async load() {
+    if (this.scene) return;
+    const gl = this.gl = new THREE.WebGLRenderer({ antialias: true });
+    gl.shadowMap.type = THREE.PCFShadowMap; gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 0.92;
+    this.holder.prepend(gl.domElement);
+    await Promise.all(['750', '800'].map((w) => document.fonts.load(`${w} 40px "Anek Latin"`, '0123456789').catch(() => {})));
+    Object.assign(this, buildRoom(gl, this.set));
+    this.group = new THREE.Group(); this.scene.add(this.group); this.set.build(this);       // the board and what stands on it
+    this.die = makeDie(this.set.die); this.die.quaternion.copy(showing(6, 0.5)); this.scene.add(this.die); this.dieAt = new V();
+    this.cam = new THREE.PerspectiveCamera(40, 1, 0.5, 400);
+    this.setDetail(this.level); this.resize();
+    if (gl.compileAsync) await gl.compileAsync(this.scene, this.cam).catch(() => {});
+  }
+  setDetail(level) {
+    this.level = level; const { ratio, shadow } = DETAIL[level], S = this.sun.shadow; this.gl.shadowMap.enabled = this.sun.castShadow = shadow > 0;
+    if (shadow && S.mapSize.x !== shadow) { S.map?.dispose(); S.map = null; S.mapSize.set(shadow, shadow); }
+    this.scene.traverse((o) => { if (o.material) for (const m of [o.material].flat()) m.needsUpdate = true; });
+    this.gl.setPixelRatio(Math.min(devicePixelRatio || 1, ratio)); this.dirty = true;
+  }
+
+  /* ---------- the camera ---------- */
+
+  /** Stand so that the whole board shows, as large as the space between the names allows. */
+  resize() {
+    const W = this.holder.clientWidth, H = this.holder.clientHeight; if (!W || !H || !this.cam) return;
+    this.gl.setSize(W, H); const c = this.cam, S = this.set.half, land = W > H * 1.1, css = getComputedStyle(this.holder), px = (n) => parseFloat(css.getPropertyValue(n)) || 0;
+    const safe = { t: px('--st'), b: px('--sb'), l: px('--sl'), r: px('--sr') };
+    let box, tight = false;
+    if (land) { const side = clamp(W * 0.2, 104, 236); box = { x: side + safe.l, y: 6 + safe.t, w: W - side * 2 - safe.l - safe.r, h: H - 12 - safe.t - safe.b }; } else {
+      const head = 54 + safe.t, chip = H < 560 ? 44 : 56, want = Math.min(W - 6, (H - head - chip * 2) * 1.1) * 0.9; let low = 178; tight = H - head - chip * 2 - low - safe.b < want; if (tight) low = 40;
+      box = { x: 3, y: head + chip, w: W - 6, h: H - head - chip * 2 - low - safe.b };
+    }
+    const tip = land ? (H < 520 ? 56 : 50) : 68; c.fov = land ? 34 : 44; c.aspect = W / H;
+    const a = tip * Math.PI / 180, look = new V(0, 0, 0), p = new V(), corners = [[-S, -S], [S, -S], [S, S], [-S, S]].flatMap(([x, z]) => [[x, 0, z], [x, this.high, z]]);
+    const measure = (d) => { c.position.set(0, Math.sin(a) * d, Math.cos(a) * d); c.lookAt(look); c.updateMatrixWorld(); c.updateProjectionMatrix(); let l = 1e9, r = -1e9, t = 1e9, b = -1e9; for (const q of corners) { p.set(...q).project(c); const x = (p.x + 1) / 2 * W, y = (1 - p.y) / 2 * H; l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y); } return { l, r, t, b }; };
+    let lo = S, hi = S * 60; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2, q = measure(m); if (q.r - q.l > box.w || q.b - q.t > box.h) lo = m; else hi = m; }
+    const q = measure(hi), dx = box.x + box.w / 2 - (q.l + q.r) / 2, dy = box.y + (box.h - (q.b - q.t)) * 0.5 - q.t;
+    c.projectionMatrix.elements[8] -= dx / W * 2; c.projectionMatrix.elements[9] += dy / H * 2; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+    const edge = { l: q.l + dx, r: q.r + dx, t: q.t + dy, b: q.b + dy }, die = land ? [Math.min(W - safe.r - 70, (edge.r + W - safe.r) / 2 + 6), H * 0.5] : tight ? [W / 2, edge.b + 24] : [W / 2, edge.b + 66 + clamp((H - safe.b - edge.b - 178) * 0.4, 0, 60)];
+    this.tight = tight; this.land = land; this.edge = edge; this.diePx = die; this.dieAt.copy(this.floorAt(...die));
+    // On short screens the die is drawn smaller, so that it fits between the names.
+    const span = () => { const l = this.screen(this.dieAt), r = this.screen(p.copy(this.dieAt).setX(this.dieAt.x + this.set.die)); return Math.abs(r.x - l.x); }; this.dieSize = this.set.die * Math.min(1.5, Math.max(1, 40 / span())) * (tight ? 0.9 : 1); this.die.scale.setScalar(this.dieSize);
+    if (!this.moves.some((m) => m.die)) this.restDie();
+    for (const [k, v] of Object.entries({ '--bl': edge.l, '--br': W - edge.r, '--bt': edge.t, '--bb': edge.b, '--dx': die[0], '--dy': die[1] })) this.holder.parentElement.style.setProperty(k, `${Math.round(v)}px`);
+    Object.assign(this.holder.parentElement.dataset, { shape: land ? 'land' : tight ? 'tight' : 'tall' });
+    this.set.placed?.(this); this.dirty = true; this.onPlaced?.();
+  }
+  floorAt(x, y) { const W = this.holder.clientWidth, H = this.holder.clientHeight, a = new V(x / W * 2 - 1, 1 - y / H * 2, 0.5).unproject(this.cam), o = this.cam.position; a.sub(o); return a.multiplyScalar(-o.y / a.y).add(o); }
+  screen(v) { const p = new V().copy(v).project(this.cam); return { x: (p.x + 1) / 2 * this.holder.clientWidth, y: (1 - p.y) / 2 * this.holder.clientHeight }; }
+
+  /* ---------- time ---------- */
+
+  /** Run f(0..1) over a while. Resolves when done, at once if the page is hidden. */
+  tween(ms, f, extra = {}) {
+    if (document.hidden) { f(1); this.dirty = true; return Promise.resolve(); }
+    return new Promise((done) => this.moves.push({ ms: still.matches ? ms * 0.5 : ms, f, done, at: null, ...extra }));
+  }
+  hurry() { for (const m of this.moves.splice(0)) { m.f(1); m.done(); } this.dirty = true; }
+  frame(now) {
+    if (!this.scene) return;
+    const gap = now - (this.was || now); this.was = now;
+    for (const m of [...this.moves]) { m.at ??= now; const t = Math.min(1, (now - m.at) / m.ms); m.f(t); if (t === 1) { this.moves.splice(this.moves.indexOf(m), 1); m.done(); } }
+    const busy = this.moves.length > 0;
+    if (this.can.length || this.ask) this.beckon(now);
+    const live = !!this.set.live && !this.calm; if (this.set.live?.(this, now)) this.dirty = true;
+    if (!busy && !this.dirty) return;
+    this.dirty = false; this.gl.render(this.scene, this.cam);
+    // Step the picture down on a phone that can't keep up.
+    if ((busy || live) && gap > 0 && gap < 400) { this.slow = clamp(this.slow + (gap > 34 ? 1 : -1.5), 0, 60); if (this.slow > 45 && this.level > 0) { this.slow = 0; this.setDetail(this.level - 1); this.onDetail?.(this.level); } }
+  }
+  /** Pieces that can move lift a little, and a die waiting to be thrown rocks. */
+  beckon(now) {
+    const t = now / 1000, k = still.matches ? 0 : 1;
+    for (const m of this.can) { m.mesh.position.y = m.home.y + k * Math.abs(Math.sin(t * 4.2)) * 0.34; m.ring.material.opacity = 0.75 + 0.25 * Math.sin(t * 8.4); }
+    if (this.ask && !this.moves.length) { const u = (t % 1.9) / 0.5; if (u < 1 && k) { const h = Math.sin(u * Math.PI); this.die.quaternion.copy(this.sat).premultiply(new THREE.Quaternion().setFromAxisAngle(new V(0, 0, 1), Math.sin(u * Math.PI * 2) * 0.22)); this.die.position.y = resting(this.die.quaternion, this.dieSize) + h * 0.35 * this.dieSize; } else this.restDie(); }
+    this.dirty = true;
+  }
+
+  /* ---------- pieces ---------- */
+
+  /** Put everything where this game has it, at once. */
+  lay(g) {
+    this.hurry(); this.g = g; this.group.rotation.y = this.set.turnFor?.(this.seat) ?? 0;
+    const want = new Set();
+    for (const s of g.seats) [g.at[s]].flat().forEach((_, i) => { const k = `${s}:${i}`; want.add(k); if (!this.pieces.has(k)) { const m = makePiece(COLOURS[s]); this.group.add(m); this.pieces.set(k, m); } });
+    for (const [k, m] of this.pieces) if (!want.has(k)) { this.group.remove(m); m.geometry.dispose(); this.pieces.delete(k); }
+    for (const [k, p] of this.spots(g)) { const m = this.pieces.get(k); m.position.copy(p.v); m.scale.setScalar(p.s); }
+    if (g.die) { this.sat = showing(g.die, 0.5); this.restDie(); }
+    this.offer(null); this.dirty = true;
+  }
+  /** Where each piece stands. Those that share a square make room for each other. */
+  spots(g) {
+    const all = [], shared = new Map();
+    for (const s of g.seats) [g.at[s]].flat().forEach((at, i) => { const w = this.set.where(s, i, at, g), key = w.own ? null : `${w.x.toFixed(2)},${w.z.toFixed(2)}`; all.push([`${s}:${i}`, w, key]); if (key) shared.set(key, [...(shared.get(key) || []), `${s}:${i}`]); });
+    return new Map(all.map(([k, w, key]) => {
+      const mates = key ? shared.get(key) : [k], n = mates.length, j = mates.indexOf(k), e = 0.235 * (this.set.spread || 1); let x = 0, z = 0;
+      if (n > 1) { const a = -this.group.rotation.y, c = Math.cos(a), q = Math.sin(a), [u, v] = n === 2 ? [[-e, 0], [e, 0]][j] : n <= 4 ? [[-e, -e], [e, -e], [-e, e], [e, e]][j] : [Math.cos(j / n * 6.283) * e * 1.3, Math.sin(j / n * 6.283) * e * 1.3]; x = u * c + v * q; z = -u * q + v * c; }
+      return [k, { v: new V(w.x + x, w.y ?? this.face, w.z + z), s: this.set.piece * (w.s || 1) * (n > 4 ? 0.62 : n > 1 ? 0.78 : 1) }];
+    }));
+  }
+  slide(m, to, ms, high, scale = m.scale.x) { const a = m.position.clone(), s = m.scale.x; return this.tween(ms, (t) => { const e = soft(t); m.position.set(lerp(a.x, to.x, e), lerp(a.y, to.y, e) + Math.sin(Math.PI * t) * high, lerp(a.z, to.z, e)); m.scale.setScalar(lerp(s, scale, e)); }); }
+  /** Everyone shuffles to make room. */
+  settle(g, but = []) { return Promise.all([...this.spots(g)].map(([k, p]) => { const m = this.pieces.get(k); return !m || but.includes(k) || (m.position.distanceToSquared(p.v) < 1e-4 && Math.abs(m.scale.x - p.s) < 1e-3) ? null : this.slide(m, p.v, 160, 0, p.s); })); }
+
+  /** Show one step of the game, then stand as `after` has it. */
+  async play(before, after) {
+    const ev = after.ev; this.offer(null); this.wait(false);
+    if (!ev || document.hidden || !this.pieces.size) { this.lay(after); return; }
+    this.g = after;
+    if (ev.k === 'roll') await this.throwDie(ev.die);
+    await this.set.play?.(this, ev, before, after);
+    if (ev.k === 'gone') this.lay(after); else await this.settle(after);
+  }
+  async hop(key, points, ms = 165) {
+    const m = this.pieces.get(key), s = this.set.piece;
+    for (const [i, p] of points.entries()) { await this.slide(m, new V(p.x, p.y ?? this.face, p.z), i || points.length > 1 ? ms : ms * 1.5, points.length > 1 ? 0.5 : 0.8, s * (p.s || 1)); this.sound.tap(i); }
+  }
+
+  /* ---------- the die ---------- */
+
+  restDie() { this.sat ||= showing(6, 0.5); this.die.quaternion.copy(this.sat); this.die.position.copy(this.dieAt).setY(resting(this.sat, this.dieSize)); this.dirty = true; }
+  wait(on) { this.ask = on; if (!on && this.die && !this.moves.some((m) => m.die)) this.restDie(); }
+  /** It comes in from the near side, knocks the floor three times and settles on its number. */
+  throwDie(n) {
+    const end = showing(n, 0.25 + Math.random() * 0.7), side = Math.random() < 0.5 ? -1 : 1, z = this.dieSize, from = this.land ? new V(z * 1.4, 0, z * 5) : new V(side * z * 3.4, 0, z * 2.6), roll = new V(from.z, 0, -from.x).normalize(), spin = new THREE.Quaternion(), turns = Math.PI * 3.5;
+    const hits = [0, 0.4, 0.68, 0.86, 1], heights = [2.6, 1.3, 0.55, 0.16]; let last = 0;
+    return this.tween(820, (t) => {
+      const i = Math.min(3, hits.findLastIndex((h) => t >= h)), u = clamp((t - hits[i]) / (hits[i + 1] - hits[i])), away = (1 - t) ** 1.7;
+      if (i > last) { last = i; this.sound.die(i); }
+      this.die.quaternion.copy(spin.setFromAxisAngle(roll, turns * away)).multiply(end);
+      this.die.position.set(this.dieAt.x + from.x * away, resting(this.die.quaternion, z) + (t < 1 ? heights[i] * 4 * u * (1 - u) * z + (i === 0 ? (1 - u) * 1.2 * z : 0) : 0), this.dieAt.z + from.z * away);
+      if (t === 1) this.sat = end.clone();
+    }, { die: true });
+  }
+
+  /* ---------- choosing ---------- */
+
+  /** Light the pieces that can move and the squares they would reach. */
+  offer(list, onPick) {
+    for (const c of this.can) { c.mesh.position.y = c.home.y; this.group.remove(c.ring); c.ring.geometry.dispose(); c.ring.material.dispose(); } this.can = []; this.onPick = null; this.dirty = true;
+    if (!list) return;
+    this.can = list.map(({ key, to }) => {
+      const mesh = this.pieces.get(key), seat = Number(key[0]), ring = flat(1, new THREE.MeshBasicMaterial({ color: COLOURS[seat].dark, transparent: true, depthWrite: false }), 0);
+      ring.geometry.dispose(); ring.geometry = new THREE.RingGeometry(0.3, 0.44, 36); ring.position.set(to.x, (to.y ?? this.face) + 0.015, to.z); ring.renderOrder = 3; this.group.add(ring); return { key, mesh, ring, home: mesh.position.clone() };
+    });
+    this.onPick = onPick;
+  }
+  /** The movable piece nearest to a tap, or one whose landing square was tapped. */
+  tap(x, y) {
+    const r = this.holder.getBoundingClientRect(), v = new V(); let best = null, near = Math.max(34, (this.edge.r - this.edge.l) / 15 * 1.5);
+    for (const c of this.can) for (const [o, h] of [[c.mesh, 0.5], [c.ring, 0]]) { o.getWorldPosition(v); v.y += h; const p = this.screen(v), d = Math.hypot(p.x - (x - r.left), p.y - (y - r.top)) * (h ? 1 : 1.25); if (d < near) { near = d; best = c; } }
+    if (best && this.onPick) { const f = this.onPick; f(best.key); return true; } return false;
+  }
+}

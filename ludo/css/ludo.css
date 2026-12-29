@@ -1,0 +1,15 @@
+/* Ludo sits on a red oxide floor. */
+:root {
+  --title: clamp(96px, 34vw, 160px);
+  --ground: #6e2015;
+  --ground-deep: #4a130b;
+  --veil: rgba(110, 32, 21, 0.9);
+  --chip: rgba(48, 13, 7, 0.68);
+  --ink: #3a1509;
+  --edge: #17864a;
+  --rule: #a67b5b;
+  --hair: #e6d3b8;
+  --quiet: #6d4a37;
+  --front-tall: url("../../ludo/img/front-tall.jpg");
+  --front-wide: url("../../ludo/img/front-wide.jpg");
+}
