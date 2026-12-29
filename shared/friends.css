@@ -1,0 +1,19 @@
+/* The button beside "Play friends by link", and the list of people you've played with. */
+.with-friends { display: flex; gap: 10px; }
+.with-friends > .btn { flex: 1; }
+.with-friends > .history { flex: none; width: 54px; padding: 0; display: grid; place-items: center; }
+.history svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.friends > .btn { width: 100%; margin-top: 20px; }
+.friends ul { list-style: none; margin: 14px 0 0; padding: 0; }
+.friends ul:empty { display: none; }
+.friends li { display: flex; align-items: stretch; min-height: 62px; border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+.friends li button.who { flex: 1; min-width: 0; padding: 9px 4px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; display: grid; align-content: center; gap: 1px; }
+.friends li b { font-size: 19px; font-weight: 650; line-height: 1.2; overflow-wrap: anywhere; }
+.friends li small { font-size: 15px; opacity: 0.8; }
+.friends li button.off { flex: none; width: 52px; border: 0; background: none; color: inherit; opacity: 0.75; cursor: pointer; position: relative; }
+.friends li button.off::before, .friends li button.off::after { content: ""; position: absolute; left: 50%; top: 50%; width: 18px; height: 2px; margin: -1px 0 0 -9px; border-radius: 1px; background: currentColor; rotate: 45deg; }
+.friends li button.off::after { rotate: -45deg; }
+.friends li button:focus-visible { outline: 3px solid var(--marigold); outline-offset: -3px; border-radius: 8px; }
+.friends li.gone { align-items: center; justify-content: space-between; gap: 12px; opacity: 0.85; }
+.friends li.gone span { min-width: 0; overflow-wrap: anywhere; }
+.friends li.gone .btn { flex: none; min-height: 48px; padding: 4px 18px; }

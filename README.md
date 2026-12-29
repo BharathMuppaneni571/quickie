@@ -11,6 +11,10 @@ Quick games to play with friends. One person sends a link, the others open it, a
 | [Ludo](https://bharathmuppaneni571.github.io/quickie/ludo/) | Two to four, by link, on one phone or against the computer | [`ludo/`](ludo/README.md) |
 | [Snakes and Ladders](https://bharathmuppaneni571.github.io/quickie/snakes/) | Two to four, by link, on one phone or against the computer | [`snakes/`](snakes/README.md) |
 
+## Playing with the same friends again
+
+The clock button beside "Play friends by link" lists everyone you've played with by link, last first, in any of the games. One tap opens your table with them. They join by tapping your name in the same game, or through the link. Nothing can alert their phone: there is no server.
+
 ## Hosting
 
 GitHub Pages serves the `main` branch from the root folder, so every push to `main` updates the site.
@@ -19,6 +23,6 @@ GitHub Pages serves the `main` branch from the root folder, so every push to `ma
 
 - `index.html`, `home/`: the front page that lists the games.
 - One folder for each game, with its own page, code, tests and README.
-- `shared/`: what the games have in common. `link.js` connects the phones, `config.js` holds its settings, `colours.js` lets everyone choose a colour, `fonts/` the typeface and `vendor/` the two libraries, with their licences. `board/` is everything the board games share: the table and pieces in 3D, the die, turns, the lobby and sounds.
+- `shared/`: what the games have in common. `link.js` connects the phones, `config.js` holds its settings, `colours.js` lets everyone choose a colour, `friends.js` keeps the list of people you've played with (on your phone only, shared by all the games), `fonts/` the typeface and `vendor/` the two libraries, with their licences. `board/` is everything the board games share: the table and pieces in 3D, the die, turns, the lobby and sounds.
 
 `npm test` runs every game's tests. `npm start` serves the site at http://localhost:8080.

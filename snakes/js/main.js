@@ -8,7 +8,7 @@ const VIRTUES = { 16: 'Virtue', 19: 'Good conduct', 30: 'Faith', 41: 'Offering',
 const FAULTS = { 26: 'hatred', 47: 'greed', 55: 'Duryodhana', 61: 'anger', 75: 'Karkotaka', 106: 'Arukasura', 110: 'envy', 117: 'delusion', 121: 'pride' };
 
 play({
-  key: 'vaikuntapali', app: 'breysonlabs-snakes-2', title: 'Snakes and Ladders', invite: 'Come and play Snakes and Ladders with me.', loading: 'Waking the snakes',
+  key: 'vaikuntapali', folder: 'snakes', app: 'breysonlabs-snakes-2', title: 'Snakes and Ladders', invite: 'Come and play Snakes and Ladders with me.', loading: 'Waking the snakes',
   rules, board, opts: { finish: 'exact' }, handOver: true,
   optsWords: (o) => (o.finish === 'exact' ? `You need the exact number to reach ${LAST}.` : `Any number that reaches ${LAST} will do.`),
   chip: (g, s) => (g.at[s] ? `On ${g.at[s]}` : 'Start'),

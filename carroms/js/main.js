@@ -8,6 +8,7 @@ import { Table, picture } from './draw.js';
 import { Link, newCode, validState, validShot, cleanName } from './net.js';
 import * as sound from './sound.js';
 import { status, boardResult, sideName } from './words.js';
+import { myId, cleanId, myName, friendsIn, played, roomLink, roomInUrl, leads, waitWords, friendsList } from '../../shared/friends.js';
 import { areDyes, isDye, deal, showSwatches } from '../../shared/colours.js';
 
 const $ = (id) => document.getElementById(id);
@@ -702,6 +703,7 @@ function enterGame(st) {
   $('farRail').hidden = !flatNow();
   show('game');
   settle(st);
+  noteFriends();
 }
 
 function leave() {
@@ -719,7 +721,7 @@ function goHome(bye = false) {
   if (link) {                                          // let a goodbye get out first
     net.closing = new Promise((done) => setTimeout(done, bye ? 400 : 0)).then(() => link.stop());
   }
-  net.link = null; net.peer = null; net.guests = []; net.inbox = []; net.release?.(); net.release = null;
+  net.link = null; net.peer = null; net.code = net.with = net.who = null; net.guests = []; net.inbox = []; net.release?.(); net.release = null;
   G.mode = null; G.st = null; G.anim = G.tween = G.ghost = G.aim = null; G.connected = false; G.here = [];
   sound.slide(0);
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
@@ -804,7 +806,7 @@ function openSetup(kind) {
   $('setupTitle').textContent = kind === 'host' ? 'Set the table' : kind === 'guest' ? 'You\'re invited' : 'Play on this phone';
   $('setupGo').textContent = kind === 'host' ? 'Get the link' : kind === 'guest' ? 'Join the game' : 'Start playing';
   const saved = store.get('names') || {};
-  [online ? saved.me : saved.one, saved.two, saved.three, saved.four].forEach((v, i) => { $(`name${i}`).value = v || ''; });
+  [online ? saved.me || myName() : saved.one, saved.two, saved.three, saved.four].forEach((v, i) => { $(`name${i}`).value = v || ''; });
   const all = store.get('dyes') || {}, was = online ? [all.me] : all.here;
   dyes = Array.isArray(was) && was.length && was.every((c) => isDye(c, TINTS.length)) && new Set(was).size === was.length ? [...was] : [0];
   dressSetup(); dyeRows();
@@ -814,7 +816,7 @@ function openSetup(kind) {
 $('goOnline').addEventListener('click', () => { sound.wake(); openSetup('host'); });
 $('goLocal').addEventListener('click', () => { sound.wake(); openSetup('local'); });
 $('setupForm').addEventListener('submit', (e) => {
-  if (e.submitter?.value === 'cancel') { if (setupFor === 'guest') goHome(); return; }
+  if (e.submitter?.value === 'cancel') { giveUp(); return; }
   sound.wake();
   const f = new FormData($('setupForm'));
   const given = [0, 1, 2, 3].map((i) => cleanName($(`name${i}`).value));
@@ -831,16 +833,37 @@ $('setupForm').addEventListener('submit', (e) => {
     history.pushState(null, '', '#table');
     enterGame(R.newMatch({ first: anySeat(), ...G.opts }));
   } else {
-    store.set('names', { ...saved, me: given[0] });
+    store.set('names', { ...saved, me: given[0] }); myName(given[0]);
+    if (setupFor === 'host') store.set('opts', { kind: G.opts.kind, length: f.get('length'), clock: G.opts.clock });
     if (setupFor === 'host') hostTable(given[0], dyes[0]); else joinTable(given[0], dyes[0]);
   }
 });
-$('setup').addEventListener('cancel', () => { if (setupFor === 'guest') goHome(); });
+function giveUp() { if (setupFor === 'guest' || (net.code && !G.mode)) goHome(); }      // the link they opened goes too
+$('setup').addEventListener('cancel', giveUp);
 
 /* ---------- playing by link ---------- */
 
-const linkFor = (code) => `${location.origin}${location.pathname}#play=${code}`;
-const codeInUrl = () => /^#play=([a-z0-9]{8,24})$/.exec(location.hash)?.[1] || null;
+/** The link to this table. A guest waiting for the person who keeps the game asks them to do so. */
+const linkNow = () => roomLink('play', net.code, !isHost());
+/** A game has begun: remember who with. */
+function noteFriends() {
+  if (G.mode !== 'online' || !G.st) return;
+  const people = isHost() ? net.guests.map((g) => ({ id: g.me, seat: g.seat })) : [...Array(G.opts.n).keys()].filter((s) => s !== G.seat && net.taken?.[s]).map((seat) => ({ id: net.who?.[seat], seat }));
+  played({ room: net.code, lead: isHost(), game: 'carroms', people: people.filter((p) => G.names[p.seat]).map((p) => ({ id: cleanId(p.id, G.names[p.seat]), name: G.names[p.seat] })) });
+}
+/** One tap on people I've played with: back into our game if it is still on, or a new one in our own room. */
+function playWith(f) {
+  sound.wake(); if (G.mode) goHome();
+  const t = store.get('table'), name = (store.get('names') || {}).me || myName(), dye = (store.get('dyes') || {}).me, wish = isDye(dye, TINTS.length) ? dye : 0, o = store.get('opts') || {};
+  if (t?.code === f.room) {
+    if (t.st && t.st.phase !== 'matchEnd') { openTable(f.room); return; }
+    store.drop('table'); store.drop('table', sessionStorage);
+  }
+  const kind = KINDS[o.kind] ? o.kind : 'classic', length = Object.keys(KINDS[kind].lengths).find((l) => l === o.length) || KINDS[kind].usual;
+  Object.assign(net, { code: f.room, with: f }); G.opts = optsFrom(kind, f.names.length > 1 ? 4 : 2, length, !!o.clock);
+  if (f.lead) hostTable(name, wish); else joinTable(name, wish);
+}
+const showCode = () => { if (location.hash !== `#play=${net.code}`) history[location.hash ? 'replaceState' : 'pushState'](null, '', `#play=${net.code}`); };
 /** What a player is called until they say. */
 const unnamed = (seat) => (G.opts.n === 4 ? `Player ${seat + 1}` : seat === 0 ? 'Player one' : 'Player two');
 
@@ -848,7 +871,7 @@ function saveTable() {
   if (!net.code) return;
   const rec = {
     code: net.code, seat: G.seat, id: net.id, peerKey: net.peerKey, names: G.names, dyes: G.dyes, opts: G.opts, st: G.st, at: Date.now(),
-    guests: net.guests.map(({ seat, id, name, dye }) => ({ seat, id, name, dye })), said: net.said, wish: net.wish,
+    guests: net.guests.map(({ seat, id, name, dye, me }) => ({ seat, id, name, dye, me })), said: net.said, wish: net.wish,
   };
   store.set('table', rec, sessionStorage);
   store.set('table', rec);
@@ -871,7 +894,8 @@ async function claimSeat(code, id) {
   });
 }
 
-async function openTable(code) {
+/** `at` is the link that was opened, when there was one. */
+async function openTable(code, at = null) {
   let rec = store.get('table', sessionStorage);
   if (rec?.code !== code) rec = store.get('table');
   if (rec?.code === code && (!rec.st || validState(rec.st)) && await claimSeat(code, rec.id)) {
@@ -884,16 +908,18 @@ async function openTable(code) {
     if (rec.st) { enterGame(rec.st); } else showLobby();
     return;
   }
+  const f = friendsIn(code);
+  if (f && at) { playWith(f); return; }
   net.code = code;
-  openSetup('guest');
+  openSetup(at && leads(at) ? 'host' : 'guest');
 }
 
 async function hostTable(name, wish) {
-  Object.assign(net, { code: newCode(), id: newCode(), peerKey: null, guests: [], said: name, wish });
+  Object.assign(net, { code: net.code || newCode(), id: newCode(), peerKey: null, guests: [], said: name, wish });
   Object.assign(G, { mode: 'online', seat: 0, flat: false, st: null });
   nameSeats();
   await claimSeat(net.code, net.id);
-  history.pushState(null, '', `#play=${net.code}`);
+  showCode();
   saveTable(); startLink(); showLobby();
 }
 
@@ -902,7 +928,7 @@ async function joinTable(name, wish) {
   // The host says which seat, and what the game is.
   Object.assign(G, { mode: 'online', seat: 1, names: ['Your friend', name || 'Player two'], flat: false, st: null, opts: { kind: 'classic', n: 2, bestOf: 1, clock: false } });
   await claimSeat(net.code, net.id);
-  startLink(); showLobby();
+  showCode(); startLink(); showLobby();
 }
 
 async function startLink() {
@@ -912,7 +938,7 @@ async function startLink() {
   await net.closing;
   if (net.code !== code || G.mode !== 'online' || net.link) return;   // they moved on meanwhile
   net.link = new Link(code, {
-    onUp: (peer) => { if (!isHost()) net.link.send({ k: 'hello', id: net.id, seat: G.seat, name: net.said, dye: net.wish, st: G.st || null }, peer); },
+    onUp: (peer) => { if (!isHost()) net.link.send({ k: 'hello', id: net.id, seat: G.seat, name: net.said, dye: net.wish, me: myId(), st: G.st || null }, peer); },
     onDown: (peer) => {
       if (isHost()) {
         const g = net.guests.find((x) => x.peer === peer);
@@ -993,7 +1019,7 @@ function seatGuest(m, peer) {
     g = { id: m.id, seat };
     net.guests.push(g);
   }
-  Object.assign(g, { peer, gone: false, name: cleanName(m.name) });
+  Object.assign(g, { peer, gone: false, name: cleanName(m.name), me: cleanId(m.me, cleanName(m.name)) });
   if (isDye(m.dye, TINTS.length)) g.dye ??= m.dye;
   net.trouble = null;
   // Whoever is behind catches up: usually the guest, now and then the host.
@@ -1027,8 +1053,9 @@ function tellTable() {
   if (!isHost() || G.mode !== 'online') return;
   G.here = Array.from({ length: G.opts.n }, (_, s) => s === 0 || net.guests.some((g) => g.seat === s && !!g.peer));
   const taken = Array.from({ length: G.opts.n }, (_, s) => s === 0 || net.guests.some((g) => g.seat === s));
+  const who = taken.map((_, s) => (s ? net.guests.find((x) => x.seat === s)?.me || null : myId()));
   for (const g of net.guests) {
-    if (g.peer) net.link.send({ k: 'table', id: net.id, seat: g.seat, names: G.names, dyes: G.dyes, here: G.here, taken, opts: G.opts, st: newest() || null }, g.peer);
+    if (g.peer) net.link.send({ k: 'table', id: net.id, who, seat: g.seat, names: G.names, dyes: G.dyes, here: G.here, taken, opts: G.opts, st: newest() || null }, g.peer);
   }
   net.taken = taken;
   if (G.opts.n === 2) net.gone = !!net.guests[0]?.gone;
@@ -1055,7 +1082,7 @@ function takeTable(m, peer) {
   if (!ok) return;
   const { kind, short, bestOf, boards, clock } = m.opts;
   net.peer = peer; net.peerKey = m.id; net.gone = false; net.trouble = null;
-  net.taken = m.taken.map(Boolean);
+  net.taken = m.taken.map(Boolean); net.who = Array.isArray(m.who) ? m.who : null;
   const moved = G.st && G.seat !== m.seat;
   Object.assign(G, { seat: m.seat, opts: { kind, n, short: !!short, bestOf: bestOf === 3 ? 3 : 1, boards: boards === 3 ? 3 : 1, clock: !!clock }, here: m.here.map(Boolean) });
   G.names = m.names.map((v, i) => cleanName(v) || unnamed(i));
@@ -1117,13 +1144,13 @@ function lobbyWords() {
   if (document.body.dataset.screen !== 'lobby') return;
   const host = isHost(), four = G.opts.n === 4, seated = host || G.connected;
   const inn = four ? G.here.filter(Boolean).length || 1 : 0;
-  const ready = host && four && inn === 4;
+  const ready = host && four && inn === 4, again = net.with && (host ? !four || inn < 2 : !seated) ? waitWords(net.with, host) : null;
   $('lobbyWords').classList.toggle('table4', four && seated);
-  $('lobbyTitle').textContent = host ? (ready ? 'Everyone is here' : four ? 'Send your friends this link' : 'Send your friend this link') : seated && four ? 'You\'re at the table' : 'Taking your seat';
-  $('lobbyText').textContent = four && seated ? `${gameName()}. ${ready ? '' : host ? 'The same link works for all three.' : `${G.names[0]} starts when everyone is here.`}`.trim()
+  $('lobbyTitle').textContent = again ? again.title : host ? (ready ? 'Everyone is here' : four ? 'Send your friends this link' : 'Send your friend this link') : seated && four ? 'You\'re at the table' : 'Taking your seat';
+  $('lobbyText').textContent = again ? (host ? `${gameName()}.` : '') : four && seated ? `${gameName()}. ${ready ? '' : host ? 'The same link works for all three.' : `${G.names[0]} starts when everyone is here.`}`.trim()
     : host ? 'The game starts on both phones as soon as they open it and join.' : 'Finding your friend\'s phone.';
-  $('lobbyLink').hidden = !host || ready;
-  if (host) $('shareUrl').textContent = linkFor(net.code);
+  $('lobbyLink').hidden = (!host && !again) || ready;
+  if (host || again) $('shareUrl').textContent = linkNow();
   $('lobbySeats').hidden = !(four && seated);
   if (four && seated) {
     const pairs = G.opts.kind !== 'points';
@@ -1156,6 +1183,7 @@ function lobbyWords() {
   let w = host ? 'Waiting for your friend. You can switch apps to send the link, then come back here.' : 'This usually takes a few seconds.';
   if (four && host) w = inn === 4 ? '' : inn === 3 ? (G.opts.kind === 'points' ? 'One seat is empty. Someone can still join with the link once you\'ve started.' : 'One seat is empty. Their partner plays for both until someone joins.') : `Waiting for ${inn === 1 ? 'three' : 'two'} friends. You can switch apps to send the link, then come back here.`;
   else if (four && seated) w = inn === 4 ? `Waiting for ${G.names[0]} to start.` : `Waiting for ${inn === 3 ? 'one more' : 'two more'}.`;
+  if (again) w = again.wait;
   if (net.trouble === 'full') w = 'This table is full. Ask your friend for a new link.';
   else if (net.trouble === 'unsupported') w = 'This browser can\'t make a direct connection. Open the link in Chrome, Edge, Firefox or Safari.';
   else if (net.trouble === 'blocked' && !seated) w = 'Your phones found each other, but a network is blocking the direct line. Switch one phone between Wi-Fi and mobile data, then open the link again.';
@@ -1175,12 +1203,12 @@ $('lobbySwap').addEventListener('click', () => {                 // a new partne
 });
 $('lobbyLeave').addEventListener('click', () => { net.link?.send({ k: 'bye' }); forgetTable(); goHome(true); });
 $('copy').addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText(linkFor(net.code)); toast('Link copied'); } catch {
+  try { await navigator.clipboard.writeText(linkNow()); toast('Link copied'); } catch {
     getSelection().selectAllChildren($('shareUrl')); toast('Press and hold the link to copy it');
   }
 });
 $('share').addEventListener('click', async () => {
-  const data = { title: 'Carroms', text: net.said ? `${net.said} wants to play carrom with you.` : 'Come and play a board of carrom.', url: linkFor(net.code) };
+  const data = { title: 'Carroms', text: net.said ? `${net.said} wants to play carrom with you.` : 'Come and play a board of carrom.', url: linkNow() };
   if (!navigator.share) { $('copy').click(); return; }
   try { await navigator.share(data); } catch { /* they closed the share sheet */ }
 });
@@ -1231,9 +1259,11 @@ window.addEventListener('resize', () => { if (document.body.dataset.screen !== '
 strips.near = buildStrip($('near'), $('nearRail'));
 strips.far = buildStrip($('far'), $('farRail'));
 rails = [buildRail($('nearRail'), true), buildRail($('farRail'), false)];
-window.addEventListener('hashchange', () => { const c = codeInUrl(); if (c && c !== net.code) openTable(c); });
+friendsList({ button: $('friendsBtn'), start: playWith });
+const openLink = (at) => { history.replaceState(null, '', `#play=${at.room}`); openTable(at.room, at); };
+window.addEventListener('hashchange', () => { const at = roomInUrl('play'); if (at && at.room !== net.code) { if (G.mode) { goHome(); } openLink(at); } });
 show('home');
-if (codeInUrl()) openTable(codeInUrl());
+if (roomInUrl('play')) openLink(roomInUrl('play'));
 
 // Lets local browser tests read the table.
 if (location.hostname === 'localhost') window.carroms = { G, net, table, get SPAN() { return table.span; } };

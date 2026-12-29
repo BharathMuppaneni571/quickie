@@ -72,7 +72,8 @@ h1 { font-size: clamp(68px, 23vw, 124px); font-weight: 800; letter-spacing: -0.0
   .home-words p { margin: 6px 0 12px; font-size: 16px; }
   h1 { font-size: 60px; }
   .home .btn { min-height: 46px; }
-  .actions { grid-template-columns: 1fr 1fr; }
+  .actions { grid-template-columns: 1.6fr 1fr; }
+  .actions .btn { padding: 6px 10px; font-size: 16px; }
   .actions #resume { grid-column: 1 / -1; }
 }
 
