@@ -149,15 +149,18 @@ export const board = {
   owner: dye,
   /** Thirty pictures a second is plenty for a snake at rest. */
   live(view, now) { if (view.calm || now - (this.was || 0) < 30) return false; this.was = now; for (const s of this.snakes) s.look(now / 1000); tick.value = now / 1000; return true; },
-  async play(view, ev) {
+  async play(view, ev, before, after) {
     if (ev.k !== 'roll') return;
-    const { seat, from, foot, to } = ev, key = `${seat}:0`; if (foot === from) return;
+    const { seat, from, foot, to } = ev, key = `${seat}:0`, m = view.pieces.get(key);
+    // Not the number that lets it in: the piece shakes its head and stays where it is.
+    if (foot === from) { if (from === 0) await view.tween(380, (t) => { m.rotation.y = Math.sin(t * Math.PI * 4) * 0.6 * (1 - t); }); return; }
     await view.hop(key, Array.from({ length: foot - from }, (_, i) => (i === foot - from - 1 && foot !== to ? middle(foot) : where(seat, 0, from + i + 1))));
+    if (from === 0 && after.enter) { view.sound.guard(); view.sparkle({ ...where(seat, 0, 1), y: FACE + 0.4 }, 16); }
     if (to > foot) {
-      const [a, b] = ladder(LADDERS.findIndex(([q]) => q === foot)), n = Math.max(3, Math.round(Math.hypot(b.x - a.x, b.z - a.z) / 0.52)), m = view.pieces.get(key);
+      const [a, b] = ladder(LADDERS.findIndex(([q]) => q === foot)), n = Math.max(3, Math.round(Math.hypot(b.x - a.x, b.z - a.z) / 0.52));
       for (let i = 1; i <= n; i++) { await view.slide(m, new V(lerp(a.x, b.x, i / n), view.face + 0.21, lerp(a.z, b.z, i / n)), 130, 0.16); view.sound.rung(i); }
     } else if (to < foot) {
-      const s = this.snakes[SNAKES.findIndex(([a]) => a === foot)], m = view.pieces.get(key), start = m.position.clone(); view.sound.hiss(1.3); navigator.vibrate?.(60);
+      const s = this.snakes[SNAKES.findIndex(([a]) => a === foot)], start = m.position.clone(); view.sound.hiss(1.3); navigator.vibrate?.(60);
       await view.tween(420, (t) => { s.roused = Math.sin(t * Math.PI / 2); m.position.y = view.face + s.roused * 0.5; });
       await view.tween(1150 + s.long * 170, (t) => { const e = t * t * (3 - 2 * t), d = e * s.long, q = s.at(d), top = s.girth(d); s.roused = 1 - clampUp(t * 3); m.position.set(lerp(start.x, q.p.x, Math.min(1, t * 5)), view.face + q.p.y + top.h * Math.min(1, t * 6), lerp(start.z, q.p.z, Math.min(1, t * 5))); m.rotation.set(0, e * 9, 0); });
       m.rotation.y = 0; s.roused = 0; view.sound.tap();

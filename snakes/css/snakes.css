@@ -16,3 +16,7 @@
 
 /* The shade of the trees, closing in on the corners of the screen. */
 .view::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 96% 74% at 50% 44%, transparent 54%, rgba(6, 8, 4, 0.7) 100%), linear-gradient(rgba(8, 10, 6, 0.5), transparent 100px); }
+
+/* The number that lets you in: "no number" has a line to itself, and 1 to 6 stand under it. */
+.enter { flex-wrap: wrap; }
+.enter label:first-of-type { flex-basis: 100%; }

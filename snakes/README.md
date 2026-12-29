@@ -7,6 +7,7 @@ Vaikuntapali, the old Indian Snakes and Ladders of 132 squares, for two to four,
 - 132 painted tiles, each with its own small picture that moves: a lamp flickers, a boat rocks, a wheel turns. All of them are our own drawings.
 - Ten cane ladders that start on virtues and end in the worlds above, and nine snakes, black mambas and Indian cobras, that lie on faults.
 - A six throws again.
+- If you like, a number to enter: pick 1 to 6 and everyone waits beside the board until they throw it.
 - Everyone picks their own colour, and no two share one.
 - Reaching 132, just below Vaikuntam, needs the exact number, unless you choose otherwise.
 

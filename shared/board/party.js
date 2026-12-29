@@ -13,7 +13,7 @@ const list = (a) => (a.length < 3 ? a.join(' and ') : `${a.slice(0, -1).join(', 
 const COUNT = ['', 'one', 'two', 'three', 'four'], FULL = ['', '', 'Both places are taken.', 'All three places are taken.', 'All four places are taken.'], PLACE = ['1st', '2nd', '3rd', '4th'], BOTS = ['', 'Asha', 'Ravi', 'Meera'];
 
 /** `pair`: a game for exactly two, by link, on one phone or against one computer. `likes`: the colours to start from.
- *  game: { key, app, title, invite, rules: R, board, opts: {default}, optsWords(opts), chip(g, seat), say: { turn, move, rolled }, scores(g, seat),
+ *  game: { key, app, title, invite, rules: R, board, opts: {default}, optsWords(opts), chip(g, seat), say: { turn (what a throw is for, when it is not just to move), move, rolled }, scores(g, seat),
  *  sides(opts): what the first two seats are called when both play on one phone; again(opts): the options for the game after this one } */
 export function play(game) {
   const R = game.rules, KEY = game.key, PAIR = !!game.pair, LIKES = game.likes ?? [0, 1, 2, 3];
@@ -146,7 +146,10 @@ export function play(game) {
     else {
       const me = player(g.turn) === 'me', name = G.names[g.turn], ev = g.ev?.k === 'roll' ? g.ev : null;
       if (g.phase === 'move') text = me ? game.say.move(g, G.mode === 'same' ? name : null) : game.say.wait?.(g, name) ?? `${name} threw a ${g.die}`;
-      else text = me && G.mode !== 'same' ? (g.ev?.seat === g.turn && g.ev.k !== 'gone' ? 'Throw again' : 'Your turn. Hold the die to shake it') : `${name}'s turn`;
+      else {
+        const again = g.ev?.seat === g.turn && g.ev.k !== 'gone', whose = !me || G.mode === 'same' ? `${name}'s turn` : again ? 'Throw again' : 'Your turn';
+        text = (me && game.say.turn?.(g, `${whose}.`)) || (whose === 'Your turn' ? 'Your turn. Hold the die to shake it' : whose);
+      }
       small = ev ? game.say.rolled(ev, called(ev.seat), g) : g.ev || PAIR ? game.say.moved?.(g.ev, called, g, me) ?? '' : '';
       if (G.mode === 'online') {
         if (!isHost() && !net.peer) { text = net.gone ? `${G.names[0]} has closed the game` : 'Finding the line again'; small = net.gone ? '' : `The line to ${G.names[0]} dropped. It picks up by itself.`; } else if (player(g.turn) === 'away' && isHost() || !G.here[g.turn] && !G.bots.includes(g.turn) && !isHost()) small = `${name} has dropped off, so the game plays for them.`;
