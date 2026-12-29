@@ -2,7 +2,7 @@
 
 **Play it now: [bharathmuppaneni571.github.io/quickie/ludo](https://bharathmuppaneni571.github.io/quickie/ludo/)**
 
-Ludo for two to four, phone to phone, on one shared phone, or against the computer. One of the games in [Quickie](../README.md).
+Ludo for two to four, phone to phone, on one shared phone, or against the computer. People and computers can also share a board, up to four in all. One of the games in [Quickie](../README.md).
 
 - A six brings a piece out, and throws again. A third six in a row ends the turn.
 - Landing on a single piece of another colour sends it back and earns another throw.

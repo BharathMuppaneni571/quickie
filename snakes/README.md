@@ -2,7 +2,7 @@
 
 **Play it now: [bharathmuppaneni571.github.io/quickie/snakes](https://bharathmuppaneni571.github.io/quickie/snakes/)**
 
-Snakes and Ladders for two to four, phone to phone, on one shared phone, or against the computer. One of the games in [Quickie](../README.md).
+Snakes and Ladders for two to four, phone to phone, on one shared phone, or against the computer. People and computers can also share a board, up to four in all. One of the games in [Quickie](../README.md).
 
 - Eight bamboo ladders and eight snakes, each drawn from a real Indian species: spectacled cobra, common krait, banded krait, Russell's viper, rock python, green vine snake, checkered keelback and ornate flying snake. They breathe, look about and taste the air.
 - A six throws again.

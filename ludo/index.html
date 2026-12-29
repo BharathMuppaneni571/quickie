@@ -14,7 +14,7 @@
 <link rel="icon" href="img/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script type="importmap">{"imports":{"../shared/board/party.js":"../shared/board/party.js?r=3","../shared/board/view.js":"../shared/board/view.js?r=2","../shared/board/table.js":"../shared/board/table.js?r=2","../shared/board/sound.js":"../shared/board/sound.js?r=2","./js/rules.js":"./js/rules.js?r=1","./js/board.js":"./js/board.js?r=2","../shared/vendor/three.js":"../shared/vendor/three.js?r=3","../shared/config.js":"../shared/config.js?r=1","../shared/board/studio.js":"../shared/board/studio.js?r=1","../shared/link.js":"../shared/link.js?r=1"}}</script>
+<script type="importmap">{"imports":{"../shared/board/party.js":"../shared/board/party.js?r=4","../shared/board/view.js":"../shared/board/view.js?r=2","../shared/board/table.js":"../shared/board/table.js?r=2","../shared/board/sound.js":"../shared/board/sound.js?r=2","./js/rules.js":"./js/rules.js?r=1","./js/board.js":"./js/board.js?r=2","../shared/vendor/three.js":"../shared/vendor/three.js?r=3","../shared/config.js":"../shared/config.js?r=1","../shared/board/studio.js":"../shared/board/studio.js?r=1","../shared/link.js":"../shared/link.js?r=1"}}</script>
 <link rel="preload" href="../shared/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../shared/board/board.css?r=2">
 <link rel="stylesheet" href="css/ludo.css?r=2">
@@ -65,10 +65,16 @@
   <form method="dialog" id="setupForm">
     <h2 id="setupTitle"></h2>
     <label class="field" id="nameField">Your name<input id="name" maxlength="16" autocomplete="nickname" enterkeyhint="done"></label>
-    <fieldset id="countField"><legend>How many play</legend>
-      <label><input type="radio" name="count" value="2"><span>Two</span></label>
+    <fieldset id="countField"><legend>People</legend>
+      <label><input type="radio" name="count" value="2" checked><span>Two</span></label>
       <label><input type="radio" name="count" value="3"><span>Three</span></label>
-      <label><input type="radio" name="count" value="4" checked><span>Four</span></label>
+      <label><input type="radio" name="count" value="4"><span>Four</span></label>
+    </fieldset>
+    <fieldset id="cpuField"><legend>Computers</legend>
+      <label><input type="radio" name="cpu" value="0" checked><span>None</span></label>
+      <label><input type="radio" name="cpu" value="1"><span>One</span></label>
+      <label><input type="radio" name="cpu" value="2"><span>Two</span></label>
+      <label><input type="radio" name="cpu" value="3"><span>Three</span></label>
     </fieldset>
     <fieldset id="optionField"><legend>How long</legend>
       <label><input type="radio" name="pieces" value="full" checked><span>Full game<br>four pieces each</span></label>

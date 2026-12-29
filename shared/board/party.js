@@ -21,11 +21,15 @@ export function play(game) {
   sound.init(KEY);
   const view = new View($('view'), game.board, sound, store.get('detail')); view.onDetail = (l) => store.set('detail', l); view.onPlaced = () => { placeKeys(); };
 
-  /** `g` is the newest game, `shown` the one on the screen; the steps between wait in `queue`. */
-  const G = { mode: null, seat: 0, names: ['', '', '', ''], here: [], taken: [], opts: { ...game.opts }, count: 4, g: null, shown: null, queue: [], ready: false };
+  /** `count` people and `cpu` computers play; `bots` are the computers' seats in this game.
+   *  `g` is the newest game, `shown` the one on the screen; the steps between wait in `queue`. */
+  const G = { mode: null, seat: 0, names: ['', '', '', ''], here: [], taken: [], opts: { ...game.opts }, count: 2, cpu: 0, bots: [], g: null, shown: null, queue: [], ready: false };
   const net = { link: null, code: null, id: null, said: '', guests: [], peer: null, release: null };
   const isHost = () => G.seat === 0, keeps = () => G.mode !== 'online' || isHost();
+  const validCpu = (n, count) => Number.isInteger(n) && n >= 0 && n + count <= SEATS, validBots = (a) => Array.isArray(a) && a.length < SEATS && a.every((s) => Number.isInteger(s) && s > 0 && s < SEATS);
   const validCount = (n) => Number.isInteger(n) && n >= 2 && n <= SEATS;
+  /** Who the table is for, from a saved game or the host's word. */
+  const table = (m) => { const count = validCount(m.count) ? m.count : SEATS; return { count, cpu: validCpu(m.cpu, count) ? m.cpu : 0, bots: validBots(m.bots) ? m.bots : [] }; };
   const connected = () => (isHost() ? net.guests.some((g) => g.peer) : !!net.peer);
 
   /* ---------- small things ---------- */
@@ -42,11 +46,16 @@ export function play(game) {
 
   /** 'me' at this phone, 'far' on another one, 'computer', or 'away' when they have dropped off. */
   function player(seat) {
-    if (G.mode === 'same') return 'me';
-    if (seat === G.seat) return 'me';
-    if (G.mode === 'solo') return 'computer';
+    if (G.bots.includes(seat)) return keeps() ? 'computer' : 'far';
+    if (G.mode !== 'online' || seat === G.seat) return 'me';
     return isHost() ? (net.guests.some((g) => g.seat === seat && g.peer) ? 'far' : 'away') : 'far';
   }
+  /** Places nobody has taken: first the ones still kept for people, then the computers'. */
+  function openSeats() {
+    const people = G.mode === 'online' ? G.taken : [0, 1, 2, 3].map((s) => s < G.count), rest = [0, 1, 2, 3].filter((s) => !people[s]), wait = Math.max(0, G.count - people.filter(Boolean).length);
+    return { spare: rest.slice(0, wait), bots: rest.slice(wait, wait + G.cpu) };
+  }
+  const computers = (names, seats) => { seats.forEach((s, i) => { names[s] = seats.length > 1 ? `Computer ${i + 1}` : 'Computer'; }); return names; };
   const mine = () => G.shown && player(G.shown.turn) === 'me';
   const free = () => G.ready && !G.queue.length && !G.busy && G.shown && G.shown.phase !== 'over';
 
@@ -111,7 +120,7 @@ export function play(game) {
       else text = me && G.mode !== 'same' ? (g.ev?.seat === g.turn && g.ev.k !== 'gone' ? 'Throw again' : 'Your turn. Hold the die to shake it') : `${name}'s turn`;
       small = ev ? game.say.rolled(ev, called(ev.seat), g) : g.ev ? game.say.moved?.(g.ev, called, g) ?? '' : '';
       if (G.mode === 'online') {
-        if (!isHost() && !net.peer) { text = net.gone ? `${G.names[0]} has closed the game` : 'Finding the line again'; small = net.gone ? '' : `The line to ${G.names[0]} dropped. It picks up by itself.`; } else if (player(g.turn) === 'away' && isHost() || !G.here[g.turn] && !isHost()) small = `${name} has dropped off, so the game plays for them.`;
+        if (!isHost() && !net.peer) { text = net.gone ? `${G.names[0]} has closed the game` : 'Finding the line again'; small = net.gone ? '' : `The line to ${G.names[0]} dropped. It picks up by itself.`; } else if (player(g.turn) === 'away' && isHost() || !G.here[g.turn] && !G.bots.includes(g.turn) && !isHost()) small = `${name} has dropped off, so the game plays for them.`;
         else if (!g.seats.includes(G.seat)) small = 'You\'re in the next game.';
       }
     }
@@ -125,7 +134,7 @@ export function play(game) {
     for (const id of spots) $(id).hidden = true;
     g.seats.forEach((s, i) => {
       const e = $(spots[game.corner ? game.corner(s, G.mode === 'same' ? 0 : G.seat, g) : [3, 0, 1, 2][(i - Math.max(0, g.seats.indexOf(G.mode === 'same' ? g.seats[0] : G.seat)) + g.seats.length) % g.seats.length]]);
-      e.hidden = false; e.classList.toggle('on', g.turn === s && g.phase !== 'over'); e.classList.toggle('off', G.mode === 'online' && !G.here[s]);
+      e.hidden = false; e.classList.toggle('on', g.turn === s && g.phase !== 'over'); e.classList.toggle('off', G.mode === 'online' && !G.here[s] && !G.bots.includes(s));
       const [dot, name, note] = [e.querySelector('i'), e.querySelector('b'), e.querySelector('small')]; dot.style.background = COLOURS[s].paint;
       const n = called(s), t = game.chip(g, s); if (name.textContent !== n) name.textContent = n; if (note.textContent !== t) note.textContent = t;
     });
@@ -163,8 +172,9 @@ export function play(game) {
     G.ready = true; G.queue = G.queue.filter((q) => q.n === G.g.n && q.seq > g.seq); view.seat = G.mode === 'same' ? 0 : G.seat; view.lay(g); G.shown = g; G.busy = false; chips(); pump();
   }
   function start() {
-    let seats = [0, 1, 2, 3].slice(0, G.count);
+    let seats = [0, 1, 2, 3].slice(0, G.count); const { bots } = openSeats();
     if (G.mode === 'online') { if (!isHost()) return; seats = [0, ...net.guests.filter((g) => g.peer).map((g) => g.seat)]; if (seats.length < 2) return; }
+    G.bots = bots; seats = [...seats, ...bots].sort();
     const old = G.g?.result, last = old?.findLast((s) => seats.includes(s));
     G.g = R.newGame({ n: (G.g?.n || 0) + 1, seats, opts: G.opts, first: last ?? seats[Math.floor(Math.random() * seats.length)] });
     Object.assign(G, { queue: [], ready: false, shown: null, resulted: null, away: null }); if (G.mode === 'online') tellTable(); else save(); enter();
@@ -213,7 +223,7 @@ export function play(game) {
     closeSheets(); clearTimeout(auto); view.hurry(); lock?.release?.().catch(() => {}); lock = null;
     const link = net.link; if (link) net.closing = new Promise((done) => setTimeout(done, bye ? 400 : 0)).then(() => link.stop());
     net.release?.(); Object.assign(net, { link: null, peer: null, guests: [], release: null, trouble: null, gone: false, code: null });
-    Object.assign(G, { mode: null, g: null, shown: null, queue: [], ready: false, busy: false, here: [], taken: [], seat: 0 });
+    Object.assign(G, { mode: null, g: null, shown: null, queue: [], ready: false, busy: false, here: [], taken: [], seat: 0, bots: [] });
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     $('front').hidden = false; $('lobby').hidden = true; show('home'); offerResume();
   }
@@ -222,21 +232,28 @@ export function play(game) {
   function offerResume() {
     const t = store.get('table'), l = store.get('local'), b = $('resume'), far = t && t.met && Date.now() - t.at < 432e5, near = l && Date.now() - l.at < 6048e5 && R.validGame(l.g) && l.g.phase !== 'over';
     b.hidden = !(far || near); $('goOnline').classList.toggle('main', b.hidden); if (b.hidden) return;
-    if (far && !(near && l.at > t.at)) { const others = t.names.filter((n, s) => n && s !== t.seat && t.taken?.[s]); b.textContent = others.length ? `Back to ${list(others)}` : 'Back to your game'; b.onclick = () => { sound.wake(); openTable(t.code); }; } else { b.textContent = 'Carry on with your game'; b.onclick = () => { sound.wake(); Object.assign(G, { mode: l.mode, seat: 0, names: l.names, opts: l.opts, count: l.count, g: l.g, queue: [], ready: false, resulted: null }); history.pushState(null, '', '#here'); enter(); }; }
+    if (far && !(near && l.at > t.at)) { const others = t.names.filter((n, s) => n && s !== t.seat && t.taken?.[s]); b.textContent = others.length ? `Back to ${list(others)}` : 'Back to your game'; b.onclick = () => { sound.wake(); openTable(t.code); }; } else { b.textContent = 'Carry on with your game'; b.onclick = () => { sound.wake(); Object.assign(G, { mode: l.mode, seat: 0, names: l.names, opts: l.opts, ...(l.bots ? { count: l.count, cpu: l.cpu, bots: l.bots } : l.mode === 'solo' ? { count: 1, cpu: l.count - 1, bots: l.g.seats.filter((s) => s) } : { count: l.count, cpu: 0, bots: [] }), g: l.g, queue: [], ready: false, resulted: null }); history.pushState(null, '', '#here'); enter(); }; }
   }
 
   /* ---------- setting up ---------- */
 
   let setupFor = 'host';
   function openSetup(kind) {
-    setupFor = kind; const saved = store.get('me') || {}, here = kind === 'change' && G.mode === 'online' ? 1 + net.guests.filter((g) => g.peer).length : 0;
+    setupFor = kind; const saved = store.get('me') || {}, solo = kind === 'solo' || (kind === 'change' && G.mode === 'solo'), here = kind === 'change' && G.mode === 'online' ? 1 + net.guests.filter((g) => g.peer).length : 0;
     $('setupTitle').textContent = { host: 'Set up the game', guest: 'You\'re invited', same: 'Play on this phone', solo: 'Play the computer' }[kind] || 'Change the game';
     $('setupGo').textContent = { host: 'Get the link', guest: 'Join the game' }[kind] || (kind === 'change' && G.mode === 'online' ? 'Done' : 'Start');
-    $('nameField').hidden = !(kind === 'host' || kind === 'guest'); $('optionField').hidden = kind === 'guest'; $('countField').hidden = kind === 'guest'; $('name').value = saved.name || '';
-    const f = $('setupForm').elements, o = kind === 'change' ? G.opts : { ...game.opts, ...saved.opts }; for (const [k, v] of Object.entries(o)) if (f[k]) f[k].value = v; f.count.value = String(kind === 'change' ? G.count : saved.count || 4);
+    $('nameField').hidden = !(kind === 'host' || kind === 'guest'); $('optionField').hidden = kind === 'guest'; $('countField').hidden = kind === 'guest' || solo; $('cpuField').hidden = kind === 'guest'; $('name').value = saved.name || '';
+    const f = $('setupForm').elements, o = kind === 'change' ? G.opts : { ...game.opts, ...saved.opts }; for (const [k, v] of Object.entries(o)) if (f[k]) f[k].value = v; f.count.value = String(kind === 'change' && !solo ? G.count : saved.count || 2); f.cpu.value = String(kind === 'change' ? G.cpu : solo ? saved.rivals || 3 : saved.cpu || 0);
     for (const c of f.count) c.disabled = Number(c.value) < here;                         // nobody who has joined is sent away
-    openSheet('setup'); $('setup').scrollTop = 0;
+    fitComputers(); openSheet('setup'); $('setup').scrollTop = 0;
   }
+  /** Four places in all, so more people leave room for fewer computers. */
+  function fitComputers() {
+    const f = $('setupForm').elements, solo = $('countField').hidden, most = SEATS - (solo ? 1 : Number(f.count.value));
+    for (const c of f.cpu) { const n = Number(c.value); c.closest('label').hidden = solo ? n === 0 : n === 3; c.disabled = n > most; }
+    if (Number(f.cpu.value) > most) f.cpu.value = String(most);
+  }
+  $('countField').addEventListener('change', fitComputers);
   $('goOnline').addEventListener('click', () => { sound.wake(); openSetup('host'); });
   $('goSame').addEventListener('click', () => { sound.wake(); openSetup('same'); });
   $('goSolo').addEventListener('click', () => { sound.wake(); openSetup('solo'); });
@@ -244,13 +261,13 @@ export function play(game) {
   $('setupForm').addEventListener('submit', (e) => {
     if (e.submitter?.value === 'cancel') { if (setupFor === 'guest') goHome(); return; }
     sound.wake();
-    const f = $('setupForm').elements, name = cleanName(f.name.value), opts = Object.fromEntries(Object.keys(game.opts).map((k) => [k, f[k].value])), saved = store.get('me') || {}, sized = !$('countField').hidden;
-    store.set('me', { ...saved, ...($('nameField').hidden ? {} : { name }), ...($('optionField').hidden ? {} : { opts }), ...(sized ? { count: Number(f.count.value) } : {}) });
-    if (!$('optionField').hidden && R.validOpts(opts)) G.opts = opts; if (sized) G.count = Number(f.count.value);
+    const f = $('setupForm').elements, name = cleanName(f.name.value), opts = Object.fromEntries(Object.keys(game.opts).map((k) => [k, f[k].value])), saved = store.get('me') || {}, sized = !$('cpuField').hidden, solo = $('countField').hidden, count = solo ? 1 : Number(f.count.value), cpu = Number(f.cpu.value);
+    store.set('me', { ...saved, ...($('nameField').hidden ? {} : { name }), ...($('optionField').hidden ? {} : { opts }), ...(sized ? (solo ? { rivals: cpu } : { count, cpu }) : {}) });
+    if (!$('optionField').hidden && R.validOpts(opts)) G.opts = opts; if (sized) Object.assign(G, { count, cpu });
     if (setupFor === 'host') host(name); else if (setupFor === 'guest') join(name);
     else if (setupFor === 'change' && G.mode === 'online') { while (net.guests.length >= G.count && net.guests.some((g) => !g.peer)) net.guests.splice(net.guests.findIndex((g) => !g.peer), 1); tellTable(); }
     else {
-      if (setupFor !== 'change') Object.assign(G, { mode: setupFor, seat: 0, g: null }); G.names = G.mode === 'solo' ? BOTS.with(0, 'You') : COLOURS.map((c) => c.name);
+      if (setupFor !== 'change') Object.assign(G, { mode: setupFor, seat: 0, g: null }); G.names = G.mode === 'solo' ? BOTS.with(0, 'You') : computers(COLOURS.map((c) => c.name), openSeats().bots);
       if (location.hash !== '#here') history.pushState(null, '', '#here'); start();
     }
   });
@@ -261,7 +278,7 @@ export function play(game) {
   const codeInUrl = () => /^#game=([a-z0-9]{8,24})$/.exec(location.hash)?.[1] || null;
 
   function save() {
-    if (G.mode === 'online') { if (!net.code) return; const rec = { code: net.code, seat: G.seat, id: net.id, said: net.said, names: G.names, taken: G.taken, opts: G.opts, count: G.count, g: G.g, met: net.met, at: Date.now(), guests: net.guests.map(({ seat, id, name }) => ({ seat, id, name })) }; store.set('table', rec, sessionStorage); store.set('table', rec); } else if (G.g) store.set('local', { mode: G.mode, names: G.names, opts: G.opts, count: G.count, g: G.g, at: Date.now() });
+    if (G.mode === 'online') { if (!net.code) return; const rec = { code: net.code, seat: G.seat, id: net.id, said: net.said, names: G.names, taken: G.taken, opts: G.opts, count: G.count, cpu: G.cpu, bots: G.bots, g: G.g, met: net.met, at: Date.now(), guests: net.guests.map(({ seat, id, name }) => ({ seat, id, name })) }; store.set('table', rec, sessionStorage); store.set('table', rec); } else if (G.g) store.set('local', { mode: G.mode, names: G.names, opts: G.opts, count: G.count, cpu: G.cpu, bots: G.bots, g: G.g, at: Date.now() });
   }
   function forget() { if (store.get('table')?.code === net.code) store.drop('table'); store.drop('table', sessionStorage); }
 
@@ -274,7 +291,7 @@ export function play(game) {
     let rec = store.get('table', sessionStorage); if (rec?.code !== code) rec = store.get('table');
     if (rec?.code === code && R.validOpts(rec.opts) && (!rec.g || R.validGame(rec.g)) && Array.isArray(rec.guests) && await claim(code, rec.id)) {
       Object.assign(net, { code, id: rec.id, said: rec.said || '', met: rec.met, guests: rec.guests.map((g) => ({ ...g, peer: null })) });
-      Object.assign(G, { mode: 'online', seat: rec.seat, names: rec.names, taken: rec.taken || [], here: [], opts: rec.opts, count: validCount(rec.count) ? rec.count : SEATS, g: rec.seat === 0 ? rec.g : null, queue: [], ready: false, resulted: null });
+      Object.assign(G, { mode: 'online', seat: rec.seat, names: rec.names, taken: rec.taken || [], here: [], opts: rec.opts, ...table(rec), g: rec.seat === 0 ? rec.g : null, queue: [], ready: false, resulted: null });
       if (location.hash !== `#game=${code}`) history.pushState(null, '', `#game=${code}`);
       startLink(); showLobby();
       // The host's phone holds the game, so it goes straight back into one that is on.
@@ -285,12 +302,12 @@ export function play(game) {
   }
   async function host(name) {
     Object.assign(net, { code: newCode(), id: newCode(), said: name, guests: [], met: false });
-    Object.assign(G, { mode: 'online', seat: 0, g: null, here: [true, false, false, false], taken: [true, false, false, false] }); nameSeats();
+    Object.assign(G, { mode: 'online', seat: 0, g: null, bots: [], here: [true, false, false, false], taken: [true, false, false, false] }); nameSeats();
     await claim(net.code, net.id); history.pushState(null, '', `#game=${net.code}`); startLink(); save(); showLobby(); preload();
   }
   async function join(name) {
     Object.assign(net, { id: newCode(), said: name, guests: [], met: false });
-    Object.assign(G, { mode: 'online', seat: 1, g: null, names: ['', name, '', ''], taken: [], here: [] }); await claim(net.code, net.id); startLink(); showLobby();
+    Object.assign(G, { mode: 'online', seat: 1, g: null, names: ['', name, '', ''], taken: [], here: [], bots: [] }); await claim(net.code, net.id); startLink(); showLobby();
   }
   async function startLink() {
     const code = net.code; Object.assign(net, { peer: null, gone: false, trouble: null, full: false });
@@ -325,7 +342,7 @@ export function play(game) {
     let g = net.guests.find((x) => x.id === m.id); const on = G.g && G.g.phase !== 'over';
     if (!g) {
       const playing = (s) => on && G.g.seats.includes(s), kept = (s) => s === 0 || net.guests.some((x) => x.seat === s) || playing(s), places = [0, 1, 2, 3], name = cleanName(m.name);
-      let seat = places.filter(kept).length < G.count ? places.find((s) => !kept(s)) : null;
+      let seat = places.filter((s) => kept(s) && !(playing(s) && G.bots.includes(s))).length < G.count ? places.find((s) => !kept(s)) : null;
       if (seat === null) { const off = net.guests.find((x) => !x.peer && (!playing(x.seat) || x.name === name)); if (!off) { net.link.send({ k: 'full', count: G.count }, peer); return; } seat = off.seat; net.guests = net.guests.filter((x) => x !== off); }
       g = { id: m.id, seat }; net.guests.push(g);
     }
@@ -333,20 +350,20 @@ export function play(game) {
   }
   function nameSeats() {
     const names = ['', '', '', '']; for (let s = 0; s < SEATS; s++) { const g = net.guests.find((x) => x.seat === s); if (s && !g) { if (G.g?.seats.includes(s)) names[s] = G.names[s]; continue; } const base = (s === 0 ? net.said : g.name) || COLOURS[s].name; let name = base; for (let i = 2; names.includes(name); i++) name = `${base} ${i}`; names[s] = name; }
-    G.names = names;
+    G.names = computers(names, G.g && G.g.phase !== 'over' ? G.bots : []);
   }
   /** Host: tell everyone who is here and how the game stands. */
   function tellTable() {
     if (!isHost() || G.mode !== 'online') return; nameSeats();
     G.here = [0, 1, 2, 3].map((s) => s === 0 || net.guests.some((g) => g.seat === s && !!g.peer)); G.taken = [0, 1, 2, 3].map((s) => s === 0 || net.guests.some((g) => g.seat === s));
-    for (const g of net.guests) if (g.peer) net.link.send({ k: 'table', seat: g.seat, names: G.names, here: G.here, taken: G.taken, opts: G.opts, count: G.count, g: G.g }, g.peer);
+    for (const g of net.guests) if (g.peer) net.link.send({ k: 'table', seat: g.seat, names: G.names, here: G.here, taken: G.taken, opts: G.opts, count: G.count, cpu: G.cpu, bots: G.bots, g: G.g }, g.peer);
     save(); lobbyWords(); if (!G.busy) words(); if ($('result').open) resultButtons();
   }
   /** Guest: the host's word on everything. */
   function takeTable(m, peer) {
     if (!Number.isInteger(m.seat) || m.seat < 1 || m.seat >= SEATS || !R.validOpts(m.opts) || (m.g && !R.validGame(m.g)) || ![m.names, m.here, m.taken].every((a) => Array.isArray(a) && a.length === SEATS)) return;
     const was = G.g, fresh = net.peer !== peer; Object.assign(net, { peer, gone: false, full: false, trouble: null, met: true });
-    Object.assign(G, { seat: m.seat, names: m.names.map(cleanName), here: m.here.map(Boolean), taken: m.taken.map(Boolean), opts: m.opts, count: validCount(m.count) ? m.count : SEATS, g: m.g || null }); save(); lobbyWords();
+    Object.assign(G, { seat: m.seat, names: m.names.map(cleanName), here: m.here.map(Boolean), taken: m.taken.map(Boolean), opts: m.opts, ...table(m), g: m.g || null }); save(); lobbyWords();
     const g = G.g; if (!g) { if (document.body.dataset.screen === 'play') showLobby(); preload(); return; }
     if ($('result').open) resultButtons();
     if (was?.n !== g.n || document.body.dataset.screen !== 'play') { if (g.phase === 'over' && document.body.dataset.screen !== 'play') { preload(); return; } Object.assign(G, { queue: [], ready: false, shown: null, resulted: null }); enter(); return; }
@@ -362,10 +379,14 @@ export function play(game) {
     if (G.mode !== 'online' || $('lobby').hidden) return;
     const lead = isHost(), n = G.here.filter(Boolean).length, met = lead || !!net.peer;
     $('lobbyTitle').textContent = lead ? (G.count === 2 ? 'Bring your friend in' : 'Bring them in') : met ? 'You\'re in' : 'Joining';
-    $('lobbyText').textContent = met ? `${game.optsWords(G.opts)} ${lead ? `A game for ${COUNT[G.count]}.` : `${G.names[0]} starts the game.`}` : 'Looking for your friend\'s phone.';
+    $('lobbyText').textContent = met ? `${game.optsWords(G.opts)} ${lead ? `A game for ${COUNT[G.count]}${G.cpu ? ` people and ${G.cpu === 1 ? 'a computer' : `${COUNT[G.cpu]} computers`}` : ''}.` : `${G.names[0]} starts the game.`}` : 'Looking for your friend\'s phone.';
     $('lobbySeats').hidden = !met;
-    const spare = [0, 1, 2, 3].filter((s) => !G.taken[s]).slice(0, Math.max(0, G.count - G.taken.filter(Boolean).length));
-    $('lobbySeats').replaceChildren(...[0, 1, 2, 3].filter((s) => G.taken[s] || spare.includes(s)).map((s) => { const li = document.createElement('li'), dot = document.createElement('i'), who = document.createElement('b'), what = document.createElement('small'), taken = G.taken[s]; dot.style.background = COLOURS[s].paint; who.textContent = taken ? (s === G.seat ? `${G.names[s]} (you)` : G.names[s]) : 'Free'; what.textContent = !taken ? '' : G.here[s] ? COLOURS[s].name : 'Away'; li.classList.toggle('in', !!(taken && G.here[s])); li.append(dot, who, what); return li; }));
+    const { spare, bots } = openSeats(), rows = [...[0, 1, 2, 3].filter((s) => G.taken[s] || spare.includes(s)), ...bots];
+    $('lobbySeats').replaceChildren(...rows.map((s) => {
+      const li = document.createElement('li'), dot = document.createElement('i'), who = document.createElement('b'), what = document.createElement('small'), taken = G.taken[s], bot = bots.includes(s);
+      dot.style.background = COLOURS[s].paint; who.textContent = bot ? computers([], bots)[s] : taken ? (s === G.seat ? `${G.names[s]} (you)` : G.names[s]) : 'Free';
+      what.textContent = bot || (taken && G.here[s]) ? COLOURS[s].name : taken ? 'Away' : ''; li.classList.toggle('in', !!(bot || (taken && G.here[s]))); li.append(dot, who, what); return li;
+    }));
     $('lobbyLink').hidden = !lead; $('shareUrl').textContent = lead ? linkFor(net.code) : ''; $('share').hidden = !navigator.share;
     $('lobbyStart').hidden = !lead || n < 2; $('lobbyStart').textContent = `Start with ${COUNT[n]}`; $('share').classList.toggle('main', n < 2); $('copy').classList.toggle('main', !navigator.share && n < 2);
     $('lobbyChange').hidden = !lead;
