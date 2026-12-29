@@ -4,8 +4,8 @@
   "description": "Play Snakes and Ladders with your friends by link.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#1f4a40",
-  "theme_color": "#1f4a40",
+  "background_color": "#1a1c14",
+  "theme_color": "#1a1c14",
   "icons": [
     {
       "src": "img/icon-192.png",

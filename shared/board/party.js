@@ -100,14 +100,14 @@ export function play(game) {
 
   /* ---------- on the screen ---------- */
 
-  function rolling(g) { G.rollFor = g.ev?.k === 'roll' ? g.ev.seat : null; say('say', g.ev?.k === 'roll' ? '' : $('say').textContent); }
+  function rolling(g) { G.rollFor = g.ev?.k === 'roll' ? g.ev.seat : null; say('say', g.ev?.k === 'roll' ? '' : $('say').textContent); if (G.rollFor !== null) view.owned(G.rollFor); }
   function words() {
-    const g = G.shown; if (!g) return; let text = '', small = '';
+    const g = G.shown; if (!g) return; let text = '', small = ''; view.owned(g.phase === 'over' ? null : g.turn);
     if (g.phase === 'over') text = `${called(g.result[0])} ${called(g.result[0]) === 'You' ? 'win' : 'wins'}`;
     else {
       const me = player(g.turn) === 'me', name = G.names[g.turn], ev = g.ev?.k === 'roll' ? g.ev : null;
       if (g.phase === 'move') text = me ? game.say.move(g, G.mode === 'same' ? name : null) : `${name} threw a ${g.die}`;
-      else text = me && G.mode !== 'same' ? (g.ev?.seat === g.turn && g.ev.k !== 'gone' ? 'Throw again' : 'Your turn. Tap the die') : `${name}'s turn`;
+      else text = me && G.mode !== 'same' ? (g.ev?.seat === g.turn && g.ev.k !== 'gone' ? 'Throw again' : 'Your turn. Hold the die to shake it') : `${name}'s turn`;
       small = ev ? game.say.rolled(ev, called(ev.seat), g) : g.ev ? game.say.moved?.(g.ev, called, g) ?? '' : '';
       if (G.mode === 'online') {
         if (!isHost() && !net.peer) { text = net.gone ? `${G.names[0]} has closed the game` : 'Finding the line again'; small = net.gone ? '' : `The line to ${G.names[0]} dropped. It picks up by itself.`; } else if (player(g.turn) === 'away' && isHost() || !G.here[g.turn] && !isHost()) small = `${name} has dropped off, so the game plays for them.`;
@@ -131,7 +131,16 @@ export function play(game) {
   }
   const placeKeys = () => { for (const b of $('picks').children) { const m = view.pieces.get(b.dataset.key); if (!m) continue; const p = view.screen(m.getWorldPosition(m.position.clone())); b.style.transform = `translate(${p.x}px,${p.y}px)`; } };
 
-  $('die').addEventListener('click', () => { sound.wake(); act({ a: 'roll' }); });
+  /* Press and hold to shake the die, let go to throw it. A quick tap still throws at once, and so does the keyboard. */
+  const die = $('die'); let held = null;
+  const drop = (go) => { if (!held) return; const { shaking } = held; clearTimeout(held.timer); held = null; if (shaking) view.shake(go ? 'go' : false); if (go) act({ a: 'roll' }); };
+  die.addEventListener('pointerdown', (e) => {
+    if (held || !e.isPrimary || e.button > 0) return; sound.wake(); if (!free() || !mine() || G.shown.phase !== 'roll') return;
+    held = { id: e.pointerId, shaking: false }; held.timer = setTimeout(() => { if (held) { held.shaking = true; view.shake(true); } }, 160); try { die.setPointerCapture(e.pointerId); } catch { /* synthetic events */ }
+  });
+  die.addEventListener('pointerup', (e) => { if (held?.id === e.pointerId) drop(true); });
+  die.addEventListener('pointercancel', () => drop(false)); die.addEventListener('contextmenu', (e) => e.preventDefault());
+  die.addEventListener('click', (e) => { if (e.detail === 0) { sound.wake(); act({ a: 'roll' }); } });          // from the keyboard or a screen reader
   $('view').addEventListener('pointerdown', (e) => { sound.wake(); view.tap(e.clientX, e.clientY); });
   addEventListener('keydown', (e) => {
     if (document.body.dataset.screen !== 'play' || document.querySelector('dialog[open]')) return;

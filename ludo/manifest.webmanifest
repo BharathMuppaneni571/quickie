@@ -4,8 +4,8 @@
   "description": "Play Ludo with your friends by link.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#6e2015",
-  "theme_color": "#6e2015",
+  "background_color": "#21130c",
+  "theme_color": "#21130c",
   "icons": [
     {
       "src": "img/icon-192.png",

@@ -21,6 +21,8 @@ function clip(k, loud = 1, rate = 1) { const c = on && ctx && clips[k]?.[Math.fl
 function note(f, at, len, loud, type = 'triangle', to = f) { if (!on || !ctx) return; const t = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + len); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + len); o.connect(g).connect(out); o.start(t); o.stop(t + len + 0.02); }
 
 export const die = (hit) => clip('die', [0, 1, 0.55, 0.28][hit] ?? 0.2, 1);
+/** The die knocking about in a closed hand. */
+export const rattle = (hard = 1) => clip('die', 0.16 + 0.2 * hard, 1.25 + Math.random() * 0.35);
 export const tap = (i = 0) => clip('tap', 0.55, 1 + Math.min(i, 12) * 0.012);
 export const thud = () => { clip('thud', 0.9, 0.9); };
 export const home = () => [523, 659, 784].forEach((f, i) => note(f, i * 0.09, 0.34, 0.16));

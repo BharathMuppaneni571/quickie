@@ -1,15 +1,18 @@
-/* Ludo sits on a red oxide floor. */
+/* Ludo stands on a walnut table under one warm lamp. The plates and buttons are shared; see ../../shared/look.css. */
 :root {
   --title: clamp(96px, 34vw, 160px);
-  --ground: #6e2015;
-  --ground-deep: #4a130b;
-  --veil: rgba(110, 32, 21, 0.9);
-  --chip: rgba(48, 13, 7, 0.68);
-  --ink: #3a1509;
-  --edge: #17864a;
-  --rule: #a67b5b;
-  --hair: #e6d3b8;
-  --quiet: #6d4a37;
+  --ground: #21130c;
+  --ground-deep: #140b07;
+  --veil: rgba(33, 19, 12, 0.92);
+  --chip: rgba(26, 16, 11, 0.86);
+  --ink: #fff8ea;
+  --edge: #f5b63a;
+  --rule: #7d5a40;
+  --hair: rgba(255, 240, 214, 0.16);
+  --quiet: #cdbba4;
   --front-tall: url("../../ludo/img/front-tall.jpg");
   --front-wide: url("../../ludo/img/front-wide.jpg");
 }
+
+/* The lamp's edge: it falls away to the corners of the screen. */
+.view::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 92% 72% at 50% 44%, transparent 52%, rgba(8, 4, 2, 0.62) 100%); }

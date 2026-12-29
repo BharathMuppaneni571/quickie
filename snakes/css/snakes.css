@@ -1,17 +1,18 @@
-/* Snakes and Ladders sits on patterned tiles, so the words get a darker ground to stand on. */
+/* Snakes and Ladders stands on old flagstones under trees. The plates and buttons are shared; see ../../shared/look.css. */
 :root {
   --title: clamp(60px, 18.5vw, 104px);
-  --ground: #1f4a40;
-  --ground-deep: #12322b;
-  --veil: rgba(31, 74, 64, 0.9);
-  --chip: rgba(16, 44, 37, 0.84);
-  --ink: #14322b;
-  --edge: #b3152f;
-  --rule: #7d9a86;
-  --hair: #cfdcc6;
-  --quiet: #45605a;
+  --ground: #1a1c14;
+  --ground-deep: #0f110c;
+  --veil: rgba(26, 28, 20, 0.92);
+  --chip: rgba(26, 16, 11, 0.86);
+  --ink: #fff8ea;
+  --edge: #f5b63a;
+  --rule: #7d6a50;
+  --hair: rgba(255, 240, 214, 0.16);
+  --quiet: #cdbba4;
   --front-tall: url("../../snakes/img/front-tall.jpg");
   --front-wide: url("../../snakes/img/front-wide.jpg");
 }
-.view::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(rgba(12, 34, 28, 0.72), transparent 110px), linear-gradient(0deg, rgba(12, 34, 28, 0.86), rgba(12, 34, 28, 0.62) 90px, transparent 190px); }
-.play[data-shape="land"] .view::after { background: linear-gradient(90deg, rgba(12, 34, 28, 0.5), transparent 24%, transparent 76%, rgba(12, 34, 28, 0.66)); }
+
+/* The shade of the trees, closing in on the corners of the screen. */
+.view::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 96% 74% at 50% 44%, transparent 54%, rgba(6, 8, 4, 0.7) 100%), linear-gradient(rgba(8, 10, 6, 0.5), transparent 100px); }

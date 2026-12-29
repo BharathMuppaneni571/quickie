@@ -17,12 +17,13 @@ export class View {
   async load() {
     if (this.scene) return;
     const gl = this.gl = new THREE.WebGLRenderer({ antialias: true });
-    gl.shadowMap.type = THREE.PCFShadowMap; gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 0.92;
+    gl.shadowMap.type = THREE.PCFShadowMap; gl.toneMapping = this.set.film ? THREE.CustomToneMapping : THREE.ACESFilmicToneMapping; gl.toneMappingExposure = this.set.film || 0.92;
     this.holder.prepend(gl.domElement);
     await Promise.all(['750', '800'].map((w) => document.fonts.load(`${w} 40px "Anek Latin"`, '0123456789').catch(() => {})));
-    Object.assign(this, buildRoom(gl, this.set));
+    await this.set.fetch?.();
+    Object.assign(this, (this.set.room || buildRoom)(gl, this.set));
     this.group = new THREE.Group(); this.scene.add(this.group); this.set.build(this);       // the board and what stands on it
-    this.die = makeDie(this.set.die); this.die.quaternion.copy(showing(6, 0.5)); this.scene.add(this.die); this.dieAt = new V();
+    this.die = (this.set.makeDie || makeDie)(this.set.die); this.die.quaternion.copy(showing(6, 0.5)); this.scene.add(this.die); this.dieAt = new V();
     this.cam = new THREE.PerspectiveCamera(40, 1, 0.5, 400);
     this.setDetail(this.level); this.resize();
     if (gl.compileAsync) await gl.compileAsync(this.scene, this.cam).catch(() => {});
@@ -59,7 +60,7 @@ export class View {
     if (!this.moves.some((m) => m.die)) this.restDie();
     for (const [k, v] of Object.entries({ '--bl': edge.l, '--br': W - edge.r, '--bt': edge.t, '--bb': edge.b, '--dx': die[0], '--dy': die[1] })) this.holder.parentElement.style.setProperty(k, `${Math.round(v)}px`);
     Object.assign(this.holder.parentElement.dataset, { shape: land ? 'land' : tight ? 'tight' : 'tall' });
-    this.set.placed?.(this); this.dirty = true; this.onPlaced?.();
+    this.set.placed?.(this); if (!this.moves.some((m) => m.die)) this.restDie(); this.dirty = true; this.onPlaced?.();
   }
   floorAt(x, y) { const W = this.holder.clientWidth, H = this.holder.clientHeight, a = new V(x / W * 2 - 1, 1 - y / H * 2, 0.5).unproject(this.cam), o = this.cam.position; a.sub(o); return a.multiplyScalar(-o.y / a.y).add(o); }
   screen(v) { const p = new V().copy(v).project(this.cam); return { x: (p.x + 1) / 2 * this.holder.clientWidth, y: (1 - p.y) / 2 * this.holder.clientHeight }; }
@@ -77,7 +78,7 @@ export class View {
     const gap = now - (this.was || now); this.was = now;
     for (const m of [...this.moves]) { m.at ??= now; const t = Math.min(1, (now - m.at) / m.ms); m.f(t); if (t === 1) { this.moves.splice(this.moves.indexOf(m), 1); m.done(); } }
     const busy = this.moves.length > 0;
-    if (this.can.length || this.ask) this.beckon(now);
+    if (this.shaken) this.rattle(now); else if (this.can.length || this.ask) this.beckon(now);
     const live = !!this.set.live && !this.calm; if (this.set.live?.(this, now)) this.dirty = true;
     if (!busy && !this.dirty) return;
     this.dirty = false; this.gl.render(this.scene, this.cam);
@@ -88,7 +89,7 @@ export class View {
   beckon(now) {
     const t = now / 1000, k = still.matches ? 0 : 1;
     for (const m of this.can) { m.mesh.position.y = m.home.y + k * Math.abs(Math.sin(t * 4.2)) * 0.34; m.ring.material.opacity = 0.75 + 0.25 * Math.sin(t * 8.4); }
-    if (this.ask && !this.moves.length) { const u = (t % 1.9) / 0.5; if (u < 1 && k) { const h = Math.sin(u * Math.PI); this.die.quaternion.copy(this.sat).premultiply(new THREE.Quaternion().setFromAxisAngle(new V(0, 0, 1), Math.sin(u * Math.PI * 2) * 0.22)); this.die.position.y = resting(this.die.quaternion, this.dieSize) + h * 0.35 * this.dieSize; } else this.restDie(); }
+    if (this.ask && !this.moves.length) { const u = (t % 1.9) / 0.5; if (u < 1 && k) { const h = Math.sin(u * Math.PI); this.die.quaternion.copy(this.sat).premultiply(new THREE.Quaternion().setFromAxisAngle(new V(0, 0, 1), Math.sin(u * Math.PI * 2) * 0.22)); this.die.position.y = this.low + resting(this.die.quaternion, this.dieSize) + h * 0.35 * this.dieSize; } else this.restDie(); }
     this.dirty = true;
   }
 
@@ -98,7 +99,7 @@ export class View {
   lay(g) {
     this.hurry(); this.g = g; this.group.rotation.y = this.set.turnFor?.(this.seat) ?? 0;
     const want = new Set();
-    for (const s of g.seats) [g.at[s]].flat().forEach((_, i) => { const k = `${s}:${i}`; want.add(k); if (!this.pieces.has(k)) { const m = makePiece(COLOURS[s]); this.group.add(m); this.pieces.set(k, m); } });
+    for (const s of g.seats) [g.at[s]].flat().forEach((_, i) => { const k = `${s}:${i}`; want.add(k); if (!this.pieces.has(k)) { const m = this.set.makePiece?.(s) || makePiece(COLOURS[s]); this.group.add(m); this.pieces.set(k, m); } });
     for (const [k, m] of this.pieces) if (!want.has(k)) { this.group.remove(m); m.geometry.dispose(); this.pieces.delete(k); }
     for (const [k, p] of this.spots(g)) { const m = this.pieces.get(k); m.position.copy(p.v); m.scale.setScalar(p.s); }
     if (g.die) { this.sat = showing(g.die, 0.5); this.restDie(); }
@@ -130,21 +131,50 @@ export class View {
   async hop(key, points, ms = 165) {
     const m = this.pieces.get(key), s = this.set.piece;
     for (const [i, p] of points.entries()) { await this.slide(m, new V(p.x, p.y ?? this.face, p.z), i || points.length > 1 ? ms : ms * 1.5, points.length > 1 ? 0.5 : 0.8, s * (p.s || 1)); this.sound.tap(i); }
+    if (this.set.film) await this.tween(130, (t) => { const k = m.scale.x, q = Math.sin(t * Math.PI) * 0.12; m.scale.y = k * (1 - q); });       // it gives a little as it lands
+  }
+  /** Gold flecks, for good news. */
+  sparkle(p, n = 26) {
+    if (this.calm) return; const g = new THREE.PlaneGeometry(0.13, 0.2), m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: '#f0b43c', metalness: 0.9, roughness: 0.25, side: THREE.DoubleSide }), n), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), ax = new V(), at = new V(), size = new V();
+    const bits = Array.from({ length: n }, () => { const a = Math.random() * 6.283, v = 0.6 + Math.random() * 1.5; return { x: Math.cos(a) * v, z: Math.sin(a) * v, up: 3 + Math.random() * 2.4, ax: new V(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), w: 6 + Math.random() * 9 }; });
+    m.frustumCulled = false; this.group.add(m);
+    this.tween(1250, (t) => { bits.forEach((b, i) => { Q.setFromAxisAngle(ax.copy(b.ax), b.w * t * 1.6); M.compose(at.set(p.x + b.x * t * 1.5, Math.max(p.y, p.y + b.up * t * 1.5 - 5.2 * t * t * 1.56), p.z + b.z * t * 1.5), Q, size.setScalar(t > 0.75 ? (1 - t) * 4 : 1)); m.setMatrixAt(i, M); }); m.instanceMatrix.needsUpdate = true; if (t === 1) { this.group.remove(m); g.dispose(); m.material.dispose(); } });
   }
 
   /* ---------- the die ---------- */
 
-  restDie() { this.sat ||= showing(6, 0.5); this.die.quaternion.copy(this.sat); this.die.position.copy(this.dieAt).setY(resting(this.sat, this.dieSize)); this.dirty = true; }
-  wait(on) { this.ask = on; if (!on && this.die && !this.moves.some((m) => m.die)) this.restDie(); }
+  /** How high the die lies: on the floor, or on whatever the set has put under it. */
+  get low() { return this.set.under?.(this) || 0; }
+  restDie() { this.sat ||= showing(6, 0.5); this.die.quaternion.copy(this.sat); this.die.position.copy(this.dieAt).setY(this.low + resting(this.sat, this.dieSize)); this.dirty = true; }
+  /** Whose die it is, for a set that shows it. */
+  owned(seat) { if (this.whose === seat || !this.die) return; this.whose = seat; this.set.owner?.(this, seat); this.dirty = true; }
+  /** Held in the hand: it leaps and tumbles until it is let go. 'go' keeps it in the air until the throw comes. */
+  shake(on) {
+    if (on === true) { if (!this.shaken) this.shaken = { at: performance.now(), knock: 0, spin: new V(1, 0.4, 0.2), q: this.die.quaternion.clone(), free: 0 }; }
+    else if (this.shaken) { if (on === 'go') this.shaken.free = performance.now(); else { this.shaken = null; if (!this.moves.some((m) => m.die)) this.restDie(); } }
+    this.dirty = true;
+  }
+  rattle(now) {
+    const s = this.shaken; if (s.free && now - s.free > 2600) { this.shake(false); return; }           // nobody answered
+    const t = (now - s.at) / 1000, z = this.dieSize, hard = this.calm ? 0.25 : Math.min(1, 0.45 + t * 0.9), w = 17 + 9 * hard, k = z * hard;
+    // Three beats that never line up keep it from looking like a machine.
+    const a = Math.sin(t * w), b = Math.sin(t * w * 1.37 + 1.1), c = Math.sin(t * w * 0.73 + 2.3); s.spin.set(b, c * 0.7, a).normalize();
+    s.q.premultiply(this.turn_ ||= new THREE.Quaternion()).normalize(); this.turn_.setFromAxisAngle(s.spin, 0.34 * hard + 0.1);
+    this.die.quaternion.copy(s.q); const up = Math.abs(Math.sin(t * w * 0.5 + 0.4));
+    this.die.position.set(this.dieAt.x + (a * 0.62 + c * 0.3) * k, this.low + resting(s.q, z) + (0.25 + up * 1.25) * k, this.dieAt.z + (b * 0.5 + c * 0.25) * k);
+    const beat = Math.floor(t * w / Math.PI); if (beat !== s.knock) { s.knock = beat; this.sound.rattle?.(hard); if (beat % 3 === 0) navigator.vibrate?.(9); }
+    this.dirty = true;
+  }
+  wait(on) { this.ask = on; if (this.shaken?.free) return; if (!on) this.shaken = null; if (!on && this.die && !this.moves.some((m) => m.die)) this.restDie(); }
   /** It comes in from the near side, knocks the floor three times and settles on its number. */
   throwDie(n) {
-    const end = showing(n, 0.25 + Math.random() * 0.7), side = Math.random() < 0.5 ? -1 : 1, z = this.dieSize, from = this.land ? new V(z * 1.4, 0, z * 5) : new V(side * z * 3.4, 0, z * 2.6), roll = new V(from.z, 0, -from.x).normalize(), spin = new THREE.Quaternion(), turns = Math.PI * 3.5;
-    const hits = [0, 0.4, 0.68, 0.86, 1], heights = [2.6, 1.3, 0.55, 0.16]; let last = 0;
+    const end = showing(n, 0.25 + Math.random() * 0.7), side = Math.random() < 0.5 ? -1 : 1, z = this.dieSize, hand = this.shaken ? this.die.position.clone() : null, from = hand ? new V(hand.x - this.dieAt.x, 0, hand.z - this.dieAt.z + z * 0.8) : this.land ? new V(z * 1.4, 0, z * 5) : new V(side * z * 3.4, 0, z * 2.6), roll = new V(from.z, 0, -from.x).normalize(), spin = new THREE.Quaternion(), turns = Math.PI * 3.5;
+    const hits = [0, 0.4, 0.68, 0.86, 1], heights = [2.6, 1.3, 0.55, 0.16]; let last = 0; this.shaken = null;
     return this.tween(820, (t) => {
       const i = Math.min(3, hits.findLastIndex((h) => t >= h)), u = clamp((t - hits[i]) / (hits[i + 1] - hits[i])), away = (1 - t) ** 1.7;
       if (i > last) { last = i; this.sound.die(i); }
       this.die.quaternion.copy(spin.setFromAxisAngle(roll, turns * away)).multiply(end);
-      this.die.position.set(this.dieAt.x + from.x * away, resting(this.die.quaternion, z) + (t < 1 ? heights[i] * 4 * u * (1 - u) * z + (i === 0 ? (1 - u) * 1.2 * z : 0) : 0), this.dieAt.z + from.z * away);
+      this.die.position.set(this.dieAt.x + from.x * away, this.low + resting(this.die.quaternion, z) + (t < 1 ? heights[i] * 4 * u * (1 - u) * z + (i === 0 ? (1 - u) * (hand ? Math.max(0, hand.y - this.low - z * 0.5) : 1.2 * z) : 0) : 0), this.dieAt.z + from.z * away);
       if (t === 1) this.sat = end.clone();
     }, { die: true });
   }
@@ -156,7 +186,7 @@ export class View {
     for (const c of this.can) { c.mesh.position.y = c.home.y; this.group.remove(c.ring); c.ring.geometry.dispose(); c.ring.material.dispose(); } this.can = []; this.onPick = null; this.dirty = true;
     if (!list) return;
     this.can = list.map(({ key, to }) => {
-      const mesh = this.pieces.get(key), seat = Number(key[0]), ring = flat(1, new THREE.MeshBasicMaterial({ color: COLOURS[seat].dark, transparent: true, depthWrite: false }), 0);
+      const mesh = this.pieces.get(key), seat = Number(key[0]), ring = flat(1, new THREE.MeshBasicMaterial({ color: this.set.ring || COLOURS[seat].dark, transparent: true, depthWrite: false }), 0);
       ring.geometry.dispose(); ring.geometry = new THREE.RingGeometry(0.3, 0.44, 36); ring.position.set(to.x, (to.y ?? this.face) + 0.015, to.z); ring.renderOrder = 3; this.group.add(ring); return { key, mesh, ring, home: mesh.position.clone() };
     });
     this.onPick = onPick;

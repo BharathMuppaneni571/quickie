@@ -4,7 +4,7 @@ import {
 } from './board.js';
 import { DT, MAX_SPEED, makeWorld, step, runToRest, strokeResult, firstContact } from './physics.js';
 import * as R from './rules.js';
-import { Table, discImage } from './draw.js';
+import { Table, picture } from './draw.js';
 import { Link, newCode, validState, validShot, cleanName } from './net.js';
 import * as sound from './sound.js';
 import { status, boardResult, sideName } from './words.js';
@@ -18,6 +18,7 @@ const store = {
 };
 
 const table = new Table($('board'));
+table.onArt = () => redraw();
 
 /** The game in hand. `st` is always the settled truth; the screen may still be catching up. */
 const G = {
@@ -65,8 +66,7 @@ const missing = () => {
 
 /* ---------- score strips ---------- */
 
-const discs = {};
-function discUrl(kind) { return (discs[kind] ||= `url(${discImage(kind, kind === 's' ? 69 : 40)})`); }
+const discUrl = (kind) => `url("${picture(`coin-${kind}`)}")`;
 
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -1143,6 +1143,7 @@ $('share').addEventListener('click', async () => {
 /* ---------- the front page board, which breaks once as you arrive ---------- */
 
 const homeTable = new Table($('homeBoard'));
+homeTable.onArt = () => { if (homeTable.discs.length) homeTable.draw(); };
 let homeRun = 0;
 function homeScene() {
   const box = $('homeBoard').parentElement.getBoundingClientRect();
