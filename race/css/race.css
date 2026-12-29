@@ -212,6 +212,8 @@ fieldset.four label > span { padding: 6px 2px; font-size: 15.5px; }
 fieldset label > span { display: grid; place-items: center; min-height: 48px; height: 100%; padding: 6px 8px; text-align: center; border: 2px solid #6f8f8c; border-radius: 8px; font-weight: 550; line-height: 1.15; font-size: 16px; }
 fieldset input:checked + span { background: var(--slate); border-color: var(--slate); color: var(--chalk); }
 fieldset input:focus-visible + span { outline: 3px solid var(--marigold); outline-offset: 2px; }
+fieldset input:disabled { cursor: default; }
+fieldset input:disabled + span { opacity: 0.4; }
 .rides label > span { align-content: start; gap: 2px; padding: 0 0 9px; overflow: hidden; }
 .rides img { display: block; width: 100%; height: auto; margin-bottom: 7px; }
 .rides b { font-size: 19px; font-weight: 700; }

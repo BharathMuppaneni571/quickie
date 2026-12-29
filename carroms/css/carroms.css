@@ -45,7 +45,7 @@ canvas { display: block; }
 .btn:active { transform: scale(0.97); }
 .btn.main { background: var(--marigold); border-color: var(--marigold); color: #2b1a02; }
 .link {
-  min-height: 48px; padding: 8px 4px; border: 0; background: none; cursor: pointer;
+  display: inline-flex; align-items: center; min-height: 48px; padding: 8px 4px; border: 0; background: none; color: inherit; cursor: pointer;
   text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px;
 }
 .row { display: flex; gap: 10px; }
@@ -60,7 +60,7 @@ canvas { display: block; }
 h1 { font-size: clamp(68px, 23vw, 124px); font-weight: 800; letter-spacing: -0.02em; margin-left: -0.04em; }
 .home-words p { margin: 10px 0 20px; font-size: 18px; max-width: 34ch; color: #e2d6c0; }
 .actions { display: grid; gap: 10px; }
-.actions .link { justify-self: start; }
+.row.small { gap: 26px; grid-column: 1 / -1; white-space: nowrap; }
 
 @media (orientation: landscape) and (min-width: 640px) {
   .home { grid-template: 100% / minmax(0, 1.1fr) minmax(320px, 1fr); height: var(--vh); }

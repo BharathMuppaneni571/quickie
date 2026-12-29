@@ -19,7 +19,7 @@ const stage = new Stage($('view'), store.get('detail'));
 /** The race in hand. Each device drives its own vehicle and is told where the others are. */
 const G = {
   mode: null,                            // 'solo' | 'online'
-  seat: 0,
+  seat: 0, count: 2,
   names: ['', '', '', ''], kinds: ['car', 'car', 'car', 'car'], here: [], taken: [],
   opts: { mood: 'morning', laps: 3 },
   race: null, last: null,                // the race, and the last result for the next grid
@@ -31,6 +31,7 @@ const G = {
 /** The host (seat 0) keeps the race: guests talk only to the host, who passes it all on. */
 const net = { link: null, code: null, id: null, said: '', guests: [], peer: null, release: null };
 const isHost = () => G.seat === 0;
+const validCount = (n) => Number.isInteger(n) && n >= 2 && n <= R.SEATS, COUNT = ['', '', 'two', 'three', 'four'], FULL = ['', '', 'Both places are taken.', 'All three places are taken.', 'All four places are taken.'];
 const input = { left: false, right: false, brake: false, boost: false };
 
 /* ---------- small things ---------- */
@@ -340,6 +341,9 @@ function openSetup(kind) {
   $('nameField').hidden = kind === 'solo' || kind === 'change'; $('raceOptions').hidden = !lead; $('name').value = saved.name || '';
   const f = $('setupForm').elements, o = kind === 'change' ? G.opts : { mood: saved.mood || 'morning', laps: saved.laps || 3 };
   f.kind.value = kind === 'change' ? G.kinds[G.seat] : saved.kind || 'car'; f.mood.value = o.mood; f.laps.value = String(o.laps);
+  const linked = lead && G.mode !== 'solo' && kind !== 'solo', here = kind === 'change' ? 1 + net.guests.filter((g) => g.peer).length : 0;
+  $('countField').hidden = !linked; f.count.value = String(kind === 'change' ? G.count : saved.count || 2);
+  for (const c of f.count) c.disabled = Number(c.value) < here;                           // nobody who has joined is sent away
   openSheet('setup'); $('setup').scrollTop = 0;
 }
 $('goOnline').addEventListener('click', () => { sound.wake(); openSetup('host'); });
@@ -349,15 +353,15 @@ $('setupForm').addEventListener('submit', (e) => {
   if (e.submitter?.value === 'cancel') { if (setupFor === 'guest') goHome(); return; }
   sound.wake();
   const f = $('setupForm').elements, name = cleanName(f.name.value), kind = R.validKind(f.kind.value) ? f.kind.value : 'car', opts = { mood: f.mood.value, laps: Number(f.laps.value) };
-  const lead = !$('raceOptions').hidden, saved = store.get('me') || {};
-  store.set('me', { ...saved, kind, ...(lead ? opts : {}), ...($('nameField').hidden ? {} : { name }) });
-  if (lead && R.validOpts(opts)) G.opts = opts;
+  const lead = !$('raceOptions').hidden, sized = lead && !$('countField').hidden, count = Number(f.count.value), saved = store.get('me') || {};
+  store.set('me', { ...saved, kind, ...(lead ? opts : {}), ...(sized ? { count } : {}), ...($('nameField').hidden ? {} : { name }) });
+  if (lead && R.validOpts(opts)) G.opts = opts; if (sized) G.count = count;
   if (setupFor === 'solo' || (setupFor === 'change' && G.mode === 'solo')) {
     Object.assign(G, { mode: 'solo', seat: 0, names: PRACTICE.with(0, 'You'), kinds: [kind, 'car', 'auto', kind === 'car' ? 'auto' : 'car'] });
     if (location.hash !== '#practice') history.pushState(null, '', '#practice'); startRace();
   } else if (setupFor === 'host') host(name, kind);
   else if (setupFor === 'guest') join(name, kind);
-  else { G.kinds[G.seat] = kind; if (isHost()) tellTable(); else tell({ k: 'ride', kind }); if (lead) preload(); }
+  else { G.kinds[G.seat] = kind; if (isHost()) { while (net.guests.length >= G.count && net.guests.some((g) => !g.peer)) net.guests.splice(net.guests.findIndex((g) => !g.peer), 1); tellTable(); } else tell({ k: 'ride', kind }); if (lead) preload(); }
 });
 
 /* ---------- racing by link ---------- */
@@ -367,7 +371,7 @@ const codeInUrl = () => /^#race=([a-z0-9]{8,24})$/.exec(location.hash)?.[1] || n
 
 function save() {
   if (!net.code) return;
-  const rec = { code: net.code, seat: G.seat, id: net.id, said: net.said, kind: G.kinds[G.seat], names: G.names, kinds: G.kinds, taken: G.taken, opts: G.opts, race: G.race, last: G.last, met: net.met, at: Date.now(), guests: net.guests.map(({ seat, id, name, kind }) => ({ seat, id, name, kind })) };
+  const rec = { code: net.code, seat: G.seat, id: net.id, said: net.said, kind: G.kinds[G.seat], names: G.names, kinds: G.kinds, taken: G.taken, opts: G.opts, count: G.count, race: G.race, last: G.last, met: net.met, at: Date.now(), guests: net.guests.map(({ seat, id, name, kind }) => ({ seat, id, name, kind })) };
   store.set('table', rec, sessionStorage); store.set('table', rec);
 }
 function forget() { if (store.get('table')?.code === net.code) store.drop('table'); store.drop('table', sessionStorage); store.drop('mine', sessionStorage); store.drop('mine'); net.code = null; }
@@ -382,7 +386,7 @@ async function openTable(code) {
   let rec = store.get('table', sessionStorage); if (rec?.code !== code) rec = store.get('table');
   if (rec?.code === code && R.validOpts(rec.opts) && (!rec.race || R.validRace(rec.race)) && Array.isArray(rec.guests) && await claim(code, rec.id)) {
     Object.assign(net, { code, id: rec.id, said: rec.said || '', met: rec.met, guests: rec.guests.map((g) => ({ ...g, peer: null })) });
-    Object.assign(G, { mode: 'online', seat: rec.seat, names: rec.names, kinds: rec.kinds, taken: rec.taken || [], opts: rec.opts, last: rec.last, race: rec.seat === 0 ? rec.race : null });
+    Object.assign(G, { mode: 'online', seat: rec.seat, names: rec.names, kinds: rec.kinds, taken: rec.taken || [], opts: rec.opts, count: validCount(rec.count) ? rec.count : R.SEATS, last: rec.last, race: rec.seat === 0 ? rec.race : null });
     if (location.hash !== `#race=${code}`) history.pushState(null, '', `#race=${code}`);
     startLink(); showLobby();
     // The host's phone holds the race, so it goes straight back into one that is on.
@@ -442,7 +446,7 @@ function receive(m, peer) {
     return;
   }
   if (m.k === 'table') { takeTable(m, peer); return; }
-  if (peer !== net.peer) { if (m.k === 'full' && !net.peer) { net.full = true; lobbyWords(); } return; }
+  if (peer !== net.peer) { if (m.k === 'full' && !net.peer) { net.full = true; G.count = validCount(m.count) ? m.count : R.SEATS; lobbyWords(); } return; }
   if (m.k === 't' && Number.isFinite(m.a) && Number.isFinite(m.b)) { const now = Date.now(), trip = now - m.a; if (trip >= 0 && trip < bestTrip * 1.5 + 20) { const off = m.b - (m.a + now) / 2; G.offset = bestTrip === Infinity || Math.abs(off - G.offset) > 400 ? off : G.offset + (off - G.offset) * 0.4; bestTrip = Math.min(bestTrip, trip); } }
   else if (m.k === 'pos' && G.race?.n === m.n && Array.isArray(m.l)) { for (const a of m.l.slice(0, 4)) if (Array.isArray(a) && a[0] !== G.seat) hear(a[0], a.slice(1)); }
   else if (m.k === 'bye') { net.gone = true; net.peer = null; lobbyWords(); if (G.race?.result) resultButtons(); }
@@ -453,8 +457,9 @@ function seatGuest(m, peer) {
   if (typeof m.id !== 'string' || m.id.length > 40) return;
   let g = net.guests.find((x) => x.id === m.id);
   if (!g) {
-    let seat = 1; while (seat < R.SEATS && net.guests.some((x) => x.seat === seat)) seat++;
-    if (seat === R.SEATS) { const off = net.guests.filter((x) => !x.peer && !(G.race && !G.race.result && G.race.grid[x.seat] !== null))[0]; if (!off) { net.link.send({ k: 'full' }, peer); return; } seat = off.seat; net.guests = net.guests.filter((x) => x !== off); }
+    const racing = (x) => G.race && !G.race.result && G.race.grid[x.seat] !== null, name = cleanName(m.name);
+    let seat = net.guests.length + 1 < G.count ? [1, 2, 3].find((s) => !net.guests.some((x) => x.seat === s)) : null;
+    if (seat === null) { const off = net.guests.find((x) => !x.peer && (!racing(x) || x.name === name)); if (!off) { net.link.send({ k: 'full', count: G.count }, peer); return; } seat = off.seat; net.guests = net.guests.filter((x) => x !== off); }
     g = { id: m.id, seat }; net.guests.push(g);
     // A new face in a seat that is still in this race watches until the next one.
     if (G.race && !G.race.result && G.race.grid[seat] !== null) { G.race = { ...G.race, grid: G.race.grid.with(seat, null) }; if (G.ready) dressAgain(); }
@@ -474,14 +479,14 @@ function tellTable() {
   if (!isHost() || G.mode !== 'online') return;
   if (!(G.race && !G.race.result)) nameSeats(); else { const was = G.names; nameSeats(); if (G.names.some((n, s) => n !== was[s]) && G.ready && G.order) makeTags(); }
   G.here = [0, 1, 2, 3].map((s) => s === 0 || net.guests.some((g) => g.seat === s && !!g.peer)); G.taken = [0, 1, 2, 3].map((s) => s === 0 || net.guests.some((g) => g.seat === s));
-  for (const g of net.guests) if (g.peer) net.link.send({ k: 'table', seat: g.seat, names: G.names, kinds: G.kinds, here: G.here, taken: G.taken, opts: G.opts, race: G.race, last: G.last }, g.peer);
+  for (const g of net.guests) if (g.peer) net.link.send({ k: 'table', seat: g.seat, names: G.names, kinds: G.kinds, here: G.here, taken: G.taken, opts: G.opts, count: G.count, race: G.race, last: G.last }, g.peer);
   save(); lobbyWords(); if ($('result').open) resultButtons();
 }
 /** Guest: the host's word on everything. */
 function takeTable(m, peer) {
   if (!Number.isInteger(m.seat) || m.seat < 1 || m.seat >= R.SEATS || !R.validOpts(m.opts) || (m.race && !R.validRace(m.race)) || ![m.names, m.kinds, m.here, m.taken].every((a) => Array.isArray(a) && a.length === R.SEATS) || !m.kinds.every(R.validKind)) return;
   const fresh = net.peer !== peer, was = G.race; net.peer = peer; net.gone = false; net.full = false; net.trouble = null; net.met = true;
-  Object.assign(G, { seat: m.seat, names: m.names.map(cleanName), kinds: m.kinds, here: m.here.map(Boolean), taken: m.taken.map(Boolean), opts: m.opts });
+  Object.assign(G, { seat: m.seat, names: m.names.map(cleanName), kinds: m.kinds, here: m.here.map(Boolean), taken: m.taken.map(Boolean), opts: m.opts, count: validCount(m.count) ? m.count : R.SEATS });
   if (fresh) { bestTrip = Infinity; for (let i = 0; i < 4; i++) setTimeout(askTime, i * 180); }
   const race = m.race || null;
   if (race && was?.n === race.n && G.homeAt !== null && race.done[G.seat] === null && !race.result) { race.done[G.seat] = G.homeAt; tell({ k: 'done', n: race.n, t: G.homeAt }); }
@@ -503,17 +508,18 @@ const MOOD = { morning: 'Morning', monsoon: 'Monsoon', dusk: 'Evening', snow: 'S
 function lobbyWords() {
   if (G.mode !== 'online' || $('lobby').hidden) return;
   const lead = isHost(), n = G.here.filter(Boolean).length, met = lead || !!net.peer;
-  $('lobbyTitle').textContent = lead ? 'Bring them in' : met ? 'You\'re in' : 'Joining';
-  $('lobbyText').textContent = met ? `${MOOD[G.opts.mood]}, ${G.opts.laps === 1 ? 'one lap' : `${G.opts.laps} laps`}. ${lead ? 'Two to four can race.' : `${G.names[0]} starts the race.`}` : 'Looking for your friend\'s phone.';
+  $('lobbyTitle').textContent = lead ? (G.count === 2 ? 'Bring your friend in' : 'Bring them in') : met ? 'You\'re in' : 'Joining';
+  $('lobbyText').textContent = met ? `${MOOD[G.opts.mood]}, ${G.opts.laps === 1 ? 'one lap' : `${G.opts.laps} laps`}. ${lead ? `A race for ${COUNT[G.count]}.` : `${G.names[0]} starts the race.`}` : 'Looking for your friend\'s phone.';
   $('lobbySeats').hidden = !met;
-  $('lobbySeats').replaceChildren(...[0, 1, 2, 3].map((s) => { const li = document.createElement('li'), dot = document.createElement('i'), who = document.createElement('b'), what = document.createElement('small'), taken = lead ? s === 0 || net.guests.some((g) => g.seat === s) : G.taken[s]; dot.style.background = PAINT[s].tag; who.textContent = taken ? (s === G.seat ? `${G.names[s]} (you)` : G.names[s]) : 'Free'; what.textContent = !taken ? '' : G.here[s] ? (G.kinds[s] === 'auto' ? 'Auto' : 'Car') : 'Away'; li.classList.toggle('in', !!(taken && G.here[s])); li.append(dot, who, what); return li; }));
+  const spare = [1, 2, 3].filter((s) => !G.taken[s]).slice(0, Math.max(0, G.count - G.taken.filter(Boolean).length));
+  $('lobbySeats').replaceChildren(...[0, 1, 2, 3].filter((s) => G.taken[s] || spare.includes(s)).map((s) => { const li = document.createElement('li'), dot = document.createElement('i'), who = document.createElement('b'), what = document.createElement('small'), taken = lead ? s === 0 || net.guests.some((g) => g.seat === s) : G.taken[s]; dot.style.background = PAINT[s].tag; who.textContent = taken ? (s === G.seat ? `${G.names[s]} (you)` : G.names[s]) : 'Free'; what.textContent = !taken ? '' : G.here[s] ? (G.kinds[s] === 'auto' ? 'Auto' : 'Car') : 'Away'; li.classList.toggle('in', !!(taken && G.here[s])); li.append(dot, who, what); return li; }));
   $('lobbyLink').hidden = !lead; $('shareUrl').textContent = lead ? linkFor(net.code) : ''; $('share').hidden = !navigator.share; $('copy').classList.toggle('main', !navigator.share);
-  $('lobbyStart').hidden = !lead || n < 2; $('lobbyStart').textContent = `Start with ${['', '', 'two', 'three', 'four'][n]}`; $('share').classList.toggle('main', n < 2); $('copy').classList.toggle('main', !navigator.share && n < 2);
+  $('lobbyStart').hidden = !lead || n < 2; $('lobbyStart').textContent = `Start with ${COUNT[n]}`; $('share').classList.toggle('main', n < 2); $('copy').classList.toggle('main', !navigator.share && n < 2);
   $('lobbyChange').hidden = !met; $('lobbyChange').textContent = lead ? 'Change the race' : 'Change your ride';
   $('lobbyWait').textContent = net.trouble === 'unsupported' ? 'This browser can\'t connect to other phones. Try Chrome or Safari.'
     : net.trouble === 'blocked' ? 'One of your networks refuses direct lines. Try switching between Wi-Fi and mobile data.'
-      : net.full ? 'All four places are taken.' : net.gone ? 'Your friend has closed this race.'
-        : lead ? (n < 2 ? 'Keep this page open. They show up here as they join.' : '') : met ? 'Keep this page open.' : 'Ask them to keep their page open.';
+      : net.full ? FULL[G.count] : net.gone ? 'Your friend has closed this race.'
+        : lead ? (n < 2 ? `Keep this page open. ${G.count === 2 ? 'Your friend shows up here on joining.' : 'They show up here as they join.'}` : '') : met ? 'Keep this page open.' : 'Ask them to keep their page open.';
 }
 $('share').addEventListener('click', () => { navigator.share({ title: 'Hill Race', text: 'Come and race me.', url: linkFor(net.code) }).catch(() => {}); });
 $('copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(linkFor(net.code)); toast('Link copied'); } catch { getSelection().selectAllChildren($('shareUrl')); toast('Press and hold the link to copy it'); } });
