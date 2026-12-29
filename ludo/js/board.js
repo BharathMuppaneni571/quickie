@@ -25,10 +25,10 @@ export function carve() {
   const vein = () => { const a = r() * 5, b = r() * 5; return (u, v) => [u * 0.24 + a, v * 0.24 + b]; };
 
   // The frame, a line of brass let into it, and brass on its corners.
-  of.rose.push([moulding(round([[7.5, -0.2], [7.52, 0.34, 0.03], [7.62, 0.42, 0.04], [8.35, 0.42, 0.16], [8.85, 0.26, 0.28], [8.85, -0.9, 0.3], [8.5, -1.45]], 5), 0.05, 1.3), 0, y, 0]);
-  of.brass.push([moulding([[7.86, 0.4], [7.86, 0.434], [7.95, 0.434], [7.95, 0.4]], 0.1, 1), 0, y, 0]);
-  const plate = new THREE.Shape(); plate.moveTo(0, 0); plate.lineTo(1.35, 0); plate.quadraticCurveTo(0.5, 0.5, 0, 1.35); plate.closePath();
-  for (const x of [-1, 1]) for (const z of [-1, 1]) of.brass.push([cut(plate, 0.03, 0.02), x * 8.62, y + 0.405, z * 8.62, x < 0 ? (z < 0 ? -Math.PI / 2 : 0) : (z < 0 ? Math.PI : Math.PI / 2)]);
+  of.rose.push([moulding(round([[7.5, -0.2], [7.52, 0.34, 0.03], [7.58, 0.42, 0.04], [7.88, 0.42, 0.1], [8.08, 0.28, 0.14], [8.08, -0.9, 0.16], [7.9, -1.45]], 5), 0.05, 1.3), 0, y, 0]);
+  of.brass.push([moulding([[7.68, 0.4], [7.68, 0.434], [7.74, 0.434], [7.74, 0.4]], 0.1, 1), 0, y, 0]);
+  const plate = new THREE.Shape(); plate.moveTo(0, 0); plate.lineTo(0.72, 0); plate.quadraticCurveTo(0.27, 0.27, 0, 0.72); plate.closePath();
+  for (const x of [-1, 1]) for (const z of [-1, 1]) of.brass.push([cut(plate, 0.03, 0.02), x * 7.99, y + 0.405, z * 7.99, x < 0 ? (z < 0 ? -Math.PI / 2 : 0) : (z < 0 ? Math.PI : Math.PI / 2)]);
   of.ebony.push([new THREE.PlaneGeometry(15.2, 15.2).rotateX(-Math.PI / 2), 0, y - 0.02, 0]);
 
   // The way round, the coloured lanes, stars where nobody can be sent back, and arrows home.
@@ -108,7 +108,7 @@ function where(seat, piece, at) {
 }
 
 export const board = {
-  half: 8.85, die: 1.35, piece: 1.16, film: 1, ring: '#ffe9b8', where, makePiece, makeDie,
+  half: 8.12, deck: true, tip: 78, die: 1.5, piece: 1.16, film: 1, ring: '#ffe9b8', where, makePiece, makeDie,
   async fetch() { const [own, tray] = await Promise.all([pictures(new URL('../img/look/', import.meta.url).href, ['stone', 'stone-n', 'walnut', 'walnut-n', 'pawn0', 'pawn1', 'pawn2', 'pawn3', 'board-ao']), trayLooks()]); looks = { ...own, ...tray }; },
   room: (gl) => studio(gl, { sun: [-6, 7.8, -5], reach: 17 }),
   build(view) {
@@ -116,8 +116,8 @@ export const board = {
     for (const [k, shape] of Object.entries(carve())) { const o = mesh(shape, M[k]); o.castShadow = k === 'rose' || k.startsWith('glaze') || k === 'stone'; o.userData.shade = 'take'; g.add(o); }
     // The table, and the shade that gathers where the board stands on it.
     const r = rng(9), top = mesh(planks(90, 9, 6.7, r), new THREE.MeshStandardMaterial({ map: looks.walnut, normalMap: looks['walnut-n'], color: looks.walnut ? '#fff' : '#2a160c', roughness: 0.5, envMapIntensity: 0.55 })); top.castShadow = false; view.scene.add(top);
-    const c = document.createElement('canvas'); c.width = c.height = 256; const q = c.getContext('2d'); q.shadowColor = '#000'; q.shadowBlur = 26; q.shadowOffsetX = 512; q.fillRect(-512 + 42, 42, 172, 172); const under = new THREE.Mesh(new THREE.PlaneGeometry(26, 26).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.85, depthWrite: false })); under.position.y = 0.01; view.scene.add(under);
-    this.tray = makeTray(view, looks, brass, wood);
+    const c = document.createElement('canvas'); c.width = c.height = 256; const q = c.getContext('2d'); q.shadowColor = '#000'; q.shadowBlur = 26; q.shadowOffsetX = 512; q.fillRect(-512 + 42, 42, 172, 172); const under = new THREE.Mesh(new THREE.PlaneGeometry(23.8, 23.8).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.85, depthWrite: false })); under.position.y = 0.01; view.scene.add(under);
+    this.tray = makeTray(view, looks, brass, wood, 0.7);
   },
   /** The tray goes under the die wherever there is room for it. */
   placed() { this.tray.seat(); },

@@ -138,7 +138,7 @@ export function play(game) {
     }
     if (net.trouble === 'blocked' && !connected() && G.mode === 'online') small = 'One of your networks refuses direct lines. Try switching between Wi-Fi and mobile data.';
     say('say', text); say('small', small); $('die').disabled = !(free() && mine() && g.phase === 'roll');
-    $('play').dataset.turn = mine() && free() ? 'mine' : ''; $('play').style.setProperty('--who', COLOURS[g.turn].paint); chips();
+    $('play').dataset.turn = mine() && free() ? 'mine' : ''; chips();
   }
   /** Names stand by their own corners of the board. */
   function chips() {

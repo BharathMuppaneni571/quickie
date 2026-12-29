@@ -44,22 +44,22 @@ export class View {
     const safe = { t: px('--st'), b: px('--sb'), l: px('--sl'), r: px('--sr') };
     let box, tight = false;
     if (land) { const side = clamp(W * 0.2, 104, 236); box = { x: side + safe.l, y: 6 + safe.t, w: W - side * 2 - safe.l - safe.r, h: H - 12 - safe.t - safe.b }; } else {
-      const head = 54 + safe.t, chip = H < 560 ? 44 : 56, want = Math.min(W - 6, (H - head - chip * 2) * 1.1) * 0.9; let low = 178; tight = H - head - chip * 2 - low - safe.b < want; if (tight) low = 40;
+      const deck = this.set.deck, head = (deck ? 50 : 54) + safe.t, chip = H < 560 ? 44 : deck ? 48 : 56, want = Math.min(W - 6, (H - head - chip * 2) * 1.1) * 0.9; let low = deck ? 78 : 178; tight = !deck && H - head - chip * 2 - low - safe.b < want; if (tight) low = 40;
       box = { x: 3, y: head + chip, w: W - 6, h: H - head - chip * 2 - low - safe.b };
     }
-    const tip = land ? (H < 520 ? 56 : 50) : 68; c.fov = land ? 34 : 44; c.aspect = W / H;
-    const a = tip * Math.PI / 180, look = new V(0, 0, 0), p = new V(), corners = [[-S, -S], [S, -S], [S, S], [-S, S]].flatMap(([x, z]) => [[x, 0, z], [x, this.high, z]]);
+    const tip = this.set.deck ? (land ? 72 : this.set.tip || 82) : land ? (H < 520 ? 56 : 50) : 68; c.fov = this.set.deck ? 24 : land ? 34 : 44; c.aspect = W / H;
+    const a = tip * Math.PI / 180, look = new V(0, 0, 0), p = new V(), D = this.set.deep || S, corners = [[-S, -D], [S, -D], [S, D], [-S, D]].flatMap(([x, z]) => [[x, 0, z], [x, this.high, z]]);
     const measure = (d) => { c.position.set(0, Math.sin(a) * d, Math.cos(a) * d); c.lookAt(look); c.updateMatrixWorld(); c.updateProjectionMatrix(); let l = 1e9, r = -1e9, t = 1e9, b = -1e9; for (const q of corners) { p.set(...q).project(c); const x = (p.x + 1) / 2 * W, y = (1 - p.y) / 2 * H; l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y); } return { l, r, t, b }; };
     let lo = S, hi = S * 60; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2, q = measure(m); if (q.r - q.l > box.w || q.b - q.t > box.h) lo = m; else hi = m; }
     const q = measure(hi), dx = box.x + box.w / 2 - (q.l + q.r) / 2, dy = box.y + (box.h - (q.b - q.t)) * 0.5 - q.t;
     c.projectionMatrix.elements[8] -= dx / W * 2; c.projectionMatrix.elements[9] += dy / H * 2; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
-    const edge = { l: q.l + dx, r: q.r + dx, t: q.t + dy, b: q.b + dy }, die = land ? [Math.min(W - safe.r - 70, (edge.r + W - safe.r) / 2 + 6), H * 0.5] : tight ? [W / 2, edge.b + 24] : [W / 2, edge.b + 66 + clamp((H - safe.b - edge.b - 178) * 0.4, 0, 60)];
+    const edge = { l: q.l + dx, r: q.r + dx, t: q.t + dy, b: q.b + dy }, die = land ? [Math.min(W - safe.r - 70, (edge.r + W - safe.r) / 2 + 6), H * 0.5] : this.set.deck ? [W / 2, edge.b + 50] : tight ? [W / 2, edge.b + 24] : [W / 2, edge.b + 66 + clamp((H - safe.b - edge.b - 178) * 0.4, 0, 60)];
     this.tight = tight; this.land = land; this.edge = edge; this.diePx = die; this.dieAt.copy(this.floorAt(...die));
     // On short screens the die is drawn smaller, so that it fits between the names.
     const span = () => { const l = this.screen(this.dieAt), r = this.screen(p.copy(this.dieAt).setX(this.dieAt.x + this.set.die)); return Math.abs(r.x - l.x); }; this.dieSize = this.set.die * Math.min(1.5, Math.max(1, 40 / span())) * (tight ? 0.9 : 1); this.die.scale.setScalar(this.dieSize);
     if (!this.moves.some((m) => m.die)) this.restDie();
     for (const [k, v] of Object.entries({ '--bl': edge.l, '--br': W - edge.r, '--bt': edge.t, '--bb': edge.b, '--dx': die[0], '--dy': die[1] })) this.holder.parentElement.style.setProperty(k, `${Math.round(v)}px`);
-    Object.assign(this.holder.parentElement.dataset, { shape: land ? 'land' : tight ? 'tight' : 'tall' });
+    Object.assign(this.holder.parentElement.dataset, { shape: land ? 'land' : tight ? 'tight' : 'tall', deck: this.set.deck ? 'yes' : 'no' });
     this.set.placed?.(this); if (!this.moves.some((m) => m.die)) this.restDie(); this.dirty = true; this.onPlaced?.();
   }
   floorAt(x, y) { const W = this.holder.clientWidth, H = this.holder.clientHeight, a = new V(x / W * 2 - 1, 1 - y / H * 2, 0.5).unproject(this.cam), o = this.cam.position; a.sub(o); return a.multiplyScalar(-o.y / a.y).add(o); }

@@ -28,12 +28,12 @@ export function dye(view, seat) {
 }
 
 /** The tray. `seat` puts it under the die wherever there is room, and `lift` is then how high the die lies. */
-export function makeTray(view, looks, brass, wood) {
-  const tray = new THREE.Group(), size = 1.36, part = (g, m, y = 0) => tray.add(mesh(g.scale(1 / size, 1 / size, 1 / size), m, 0, y / size, 0));
+export function makeTray(view, looks, brass, wood, wide = 1) {
+  const tray = new THREE.Group(), size = 1.36, part = (g, m, y = 0) => tray.add(mesh(g.scale(wide / size, 1 / size, wide / size), m, 0, y / size, 0));
   part(turned(round([[2.62, 0], [2.5, 0.62, 0.12], [2.18, 0.62, 0.1], [2, 0.12, 0.1], [0, 0.12]], 5), 64), wood); part(new THREE.TorusGeometry(2.33, 0.05, 10, 72).rotateX(Math.PI / 2), brass, 0.63);
   part(new THREE.CircleGeometry(2, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: looks.hide, normalMap: looks['hide-n'], normalScale: new THREE.Vector2(0.35, 0.35), color: looks.hide ? '#fff' : '#1e3e34', roughness: 0.75 }), 0.135);
   view.scene.add(tray); let high = 0;
-  return { seat: () => { high = seatDish(view, tray, REACH) * HOLD; }, get lift() { return tray.visible ? high : 0; } };
+  return { seat: () => { high = seatDish(view, tray, REACH * wide) * HOLD; }, get lift() { return tray.visible ? high : 0; } };
 }
 /** Rosewood under lacquer, as the tray and Ludo's frame have it. */
 export const rosewood = (looks) => polish({ map: looks.rose, normalMap: looks['rose-n'], normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.34, color: looks.rose ? '#fff' : '#4a1a0e' });

@@ -91,7 +91,7 @@ export function studio(gl, { sun: way, reach, back = '#120d0a', warm = '#ffe0b4'
 /** Stand a dish of this radius under the die wherever there is room for it. Answers how large it came out, for a die of one. */
 export function seatDish(view, dish, radius) {
   const k = view.dieSize, a = view.screen(view.dieAt), b = view.screen(view.dieAt.clone().add(new V(radius * k, 0, 0))), px = Math.abs(b.x - a.x), W = view.holder.clientWidth;
-  const room = view.land ? Math.min(W - a.x, a.x - view.edge.r) - 4 : view.tight ? 0 : view.diePx[1] - view.edge.b - 27, fit = Math.min(1, room / px);
+  const room = view.land ? Math.min(W - a.x, a.x - view.edge.r) - 4 : view.tight ? 0 : view.diePx[1] - view.edge.b - (view.set.deck ? 5 : 27), fit = Math.min(1, room / px);
   dish.visible = fit > (view.land ? 0.99 : 0.7); dish.position.copy(view.dieAt).setY(0); dish.scale.setScalar(k * fit); view.holder.parentElement.style.setProperty('--dish', `${dish.visible ? Math.round(px * fit) : 0}px`); return k * fit;
 }
 /** The dark patch right where something stands, which a lamp's shadow alone leaves out. */
