@@ -278,6 +278,7 @@ fieldset input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 
 fieldset span { display: grid; place-items: center; min-height: 48px; padding: 6px 10px; text-align: center; font-weight: 550; line-height: 1.15; font-size: 16px; }
 fieldset input:focus-visible + span { outline: 3px solid var(--marigold); outline-offset: 2px; }
 .three label { flex-basis: 28%; }
+.kinds label { flex-basis: 40%; }
 fieldset p.fine { margin: 0; flex-basis: 100%; min-height: 2.7em; }
 .names.four { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
 .names.four .field { margin-bottom: 10px; align-content: end; }
@@ -319,3 +320,95 @@ fieldset p.fine { margin: 0; flex-basis: 100%; min-height: 2.7em; }
   .game.flat .men { margin-top: 0; }
   .game.flat .say { font-size: 14px; line-height: 1.16; min-height: 0; margin-top: 2px; }
 }
+
+/* ---------- the business game ---------- */
+.hud, .books { width: 100%; max-width: 560px; border-radius: 12px; background: linear-gradient(90deg, color-mix(in srgb, var(--who, transparent) 26%, transparent), transparent 30%), var(--plate); box-shadow: var(--rimlight), var(--cast); }
+.hud { padding: 7px 10px 8px; display: grid; gap: 6px; }
+.hud-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.people { display: flex; flex-wrap: wrap; gap: 2px 14px; min-width: 0; }
+.people > span { display: flex; align-items: center; min-width: 0; padding: 1px 0 2px; border-bottom: 2px solid transparent; font-size: 15.5px; }
+.people > span.on { border-color: var(--marigold); }
+.people > span.gone { opacity: 0.5; }
+.people b { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 26vw; }
+.people small { margin-left: 6px; font-size: 14.5px; opacity: 0.85; font-variant-numeric: tabular-nums; }
+.round { flex: none; font-size: 14.5px; font-weight: 600; color: var(--marigold); white-space: nowrap; }
+.cells { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.cells > div { padding: 4px 8px 5px; border-radius: 7px; background: rgba(0, 0, 0, 0.36); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6); min-width: 0; }
+.cells small { display: block; font-size: 12.5px; line-height: 1.2; opacity: 0.82; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cells b { display: block; font-size: 20px; line-height: 1.15; font-weight: 700; font-stretch: 88%; font-variant-numeric: tabular-nums; }
+.cells .up, .pays { color: #8fe0a0; } .cells .down { color: #ff9b85; }
+
+.game.business .strip { grid-template-columns: minmax(0, 560px); justify-content: center; }
+.books { min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 9px 12px 8px; min-height: 0; }
+.books .say { margin: 0; font-size: 15.5px; line-height: 1.25; min-height: 2.5em; text-wrap: pretty; }
+.books .bar { display: flex; gap: 8px; }
+.books .bar .btn { flex: 1; min-height: 46px; padding: 4px 10px; font-size: 16.5px; }
+.books .btn:disabled, .market .btn:disabled, .place .btn:disabled { opacity: 0.45; }
+.books .bar .btn:last-child { display: none; }
+.books.thin .bar .btn:last-child { display: block; }
+.books .mine { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; border-top: 1px solid var(--line); container-type: inline-size; }
+.books.thin .mine { visibility: hidden; flex-basis: 0; margin-top: -8px; border: 0; }
+.books h3 { margin: 8px 0 2px; font-size: 15px; font-weight: 600; opacity: 0.85; }
+.ticker { flex: none; overflow: hidden; white-space: nowrap; height: 24px; line-height: 24px; margin: 0 -12px -8px; padding: 0; border-top: 1px solid var(--line); font-size: 14px; color: #e2d6c0; background: rgba(0, 0, 0, 0.3); border-radius: 0 0 12px 12px; }
+.ticker > div { display: inline-block; animation: news linear infinite; }
+.ticker span { display: inline-block; padding-left: 40px; }
+@keyframes news { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .ticker span { padding-left: 12px; } .ticker span + span { display: none; } }
+
+/* One line for each place: who has it, what it pays, and what I can do. */
+.books ul, .market ul { list-style: none; margin: 0; padding: 0; }
+.books li, .market li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; min-height: 52px; border-top: 1px solid var(--line); }
+.books li:first-child, .market li:first-child { border-top: 0; }
+.books li .who, .market li .who { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 52px; max-width: none; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.books li b, .market li b { display: block; font-size: 16.5px; font-weight: 650; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.books li small, .market li small { display: block; font-size: 13.5px; opacity: 0.8; line-height: 1.2; }
+.books li .who > span, .market li .who > span { min-width: 0; }
+.pays { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.btn.small { min-height: 44px; min-width: 118px; padding: 3px 10px; font-size: 15px; }
+.market .top, .books .top { min-width: 118px; text-align: center; font-size: 14px; opacity: 0.75; }
+.dye.sale { background: none; box-shadow: 0 0 0 2px #fff4dc; }
+.market h3 { margin: 16px 0 2px; font-size: 17px; }
+.place h2 { margin-bottom: 2px; }
+.place dl { display: grid; grid-template-columns: auto 1fr; margin: 14px 0; }
+.place dt, .place dd { margin: 0; padding: 7px 0; border-top: 1px solid var(--line); }
+.place dd { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
+.place .why { color: var(--marigold); margin-top: 10px; }
+
+.game.business { grid-template-rows: min-content auto auto auto minmax(min-content, 1fr); }
+.game.business .strip.near { align-items: stretch; }
+.game.business .strip.far { padding-bottom: 6px; }
+@media (min-width: 700px) and (min-height: 760px) and (orientation: portrait) { .hud, .books { max-width: 640px; } .game.business .strip { grid-template-columns: minmax(0, 640px); } }
+@media (max-height: 740px) and (orientation: portrait) {
+  .hud { padding: 4px 8px 5px; gap: 3px; } .cells > div { padding: 2px 7px; } .cells small { font-size: 11.5px; } .cells b { font-size: 17px; } .people { gap: 0 10px; } .people > span { font-size: 14px; } .people small, .round { font-size: 13px; }
+  .books { gap: 5px; padding: 5px 10px 6px; } .books .say { font-size: 14px; line-height: 1.2; min-height: 2.4em; } .books .bar .btn { min-height: 42px; } .ticker { height: 20px; line-height: 20px; margin: 0 -10px -6px; font-size: 13px; }
+  .game.business .strip.near { padding-top: 2px; padding-bottom: calc(4px + var(--safe-b)); } .game.business .strip.far { padding-top: calc(3px + var(--safe-t)); padding-bottom: 4px; }
+}
+@media (max-height: 740px) and (orientation: portrait) { .hud.four .people b { display: none; } .hud.four .round span { display: none; } .hud.four .people { flex-wrap: nowrap; } .hud.four .people small { margin-left: 0; } }
+/* On a short phone the button sits beside the words, and the list is a tap away. */
+@media (max-height: 700px) and (orientation: portrait) {
+  .books { flex-direction: row; align-items: center; } .books .say { flex: 1; min-height: 3.6em; display: flex; align-items: center; } .books .bar { flex: none; } .books .bar .btn { min-height: 46px; padding: 4px 14px; }
+  .books .mine, .books.thin .mine, .ticker, .books.thin .bar .btn:last-child { display: none; }
+}
+@media (max-width: 345px) { .cells { gap: 4px; } .cells > div { padding: 2px 5px; } .cells b { font-size: 15px; } }
+@media (orientation: landscape) {
+  .game.business { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto minmax(0, 1fr); }
+  .game.business .table { grid-area: 1 / 2 / 3 / 3; }
+  .game.business .strip.far { grid-area: 1 / 1 / 3 / 2; padding: 60px 14px 12px calc(12px + var(--safe-l)); }
+  .game.business .rail.near { grid-area: 1 / 3 / 2 / 4; margin-top: 4px; }
+  .game.business .strip.near { grid-area: 2 / 3 / 3 / 4; align-self: stretch; padding: 4px calc(12px + var(--safe-r)) calc(8px + var(--safe-b)) 14px; min-height: 0; }
+  .hud, .books { max-width: none; } .game.business .strip { grid-template-columns: minmax(0, 1fr); }
+  .hud-head { flex-direction: column; align-items: stretch; gap: 6px; } .round { order: -1; font-size: 17px; }
+  .people { flex-direction: column; } .people > span { justify-content: space-between; } .people b { flex: 1; max-width: none; }
+  .cells { grid-template-columns: 1fr 1fr; }
+  .books { height: 100%; }
+}
+@media (orientation: landscape) and (max-height: 460px) {
+  .hud { gap: 5px; } .round { font-size: 15px; } .books { gap: 6px; padding: 7px 10px 8px; } .books .say { font-size: 14px; line-height: 1.2; min-height: 2.4em; } .books .bar .btn { min-height: 42px; }
+}
+/* A narrow list: the name on one line, the money and the button under it. */
+@container (max-width: 300px) { .books li { grid-template-columns: 1fr auto; gap: 0 8px; padding-bottom: 7px; } .books li .who { grid-column: 1 / -1; min-height: 44px; } .books li .pays { padding-left: 21px; } }
+@container (max-width: 200px) { .books li .btn.small { padding: 4px 8px; font-size: 14px; min-width: 0; } .books li .pays { padding-left: 0; } }
+@media (max-width: 760px) and (orientation: landscape) { .cells > div { padding: 3px 5px; } .cells small { font-size: 11.5px; } }
+@media (max-width: 345px) { .hud.four .round { font-size: 11.5px; } .hud.four .people { gap: 0 4px; } .hud.four .people > span { font-size: 12px; } .hud.four .people small { font-size: 12px; } .hud.four .people .down { display: none; } }
+/* Money is wider than points. */
+.tally.cash b { font-size: 46px; } .tally div { min-width: 0; }

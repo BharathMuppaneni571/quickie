@@ -27,6 +27,7 @@ export function makeWorld(pieces, striker) {
     add('s', striker.x, striker.y, STRIKER_R, STRIKER_MASS);
     bodies[0].vx = striker.vx;
     bodies[0].vy = striker.vy;
+    bodies[0].grip = 1 + 0.4 * (striker.grip || 0);     // Business: how much sooner it stops after its first hit
   }
   for (const p of pieces) if (p.on) add(p.id, p.x, p.y, MAN_R, MAN_MASS);
   return { bodies, t: 0, pocketed: [], touched: false, moving: true };
@@ -88,7 +89,7 @@ export function step(world, events) {
     if (o.in) continue;
     const v2 = o.vx * o.vx + o.vy * o.vy;
     if (v2 > 0) {
-      const v = Math.sqrt(v2), nv = v - DRAG * DT;
+      const v = Math.sqrt(v2), nv = v - (o.id === 's' && world.touched ? DRAG * o.grip : DRAG) * DT;
       if (nv <= REST) { o.vx = 0; o.vy = 0; } else {
         const k = nv / v;
         o.vx *= k; o.vy *= k;
@@ -126,7 +127,7 @@ export function step(world, events) {
     for (let k = 0; k < 4; k++) {
       const q = POCKETS[k], dx = o.x - q.x, dy = o.y - q.y;
       if (dx * dx + dy * dy < POCKET_R * POCKET_R) {
-        o.in = true;
+        o.in = true; o.hole = k;
         const v = Math.sqrt(o.vx * o.vx + o.vy * o.vy);
         world.pocketed.push(o.id);
         bump(events, 'pocket', o.x, o.y, v, o.id);
@@ -153,10 +154,10 @@ export function runToRest(world, events) {
 
 /** What the rules need to know about a finished stroke. */
 export function strokeResult(world) {
-  const at = {};
-  for (const o of world.bodies) if (o.id !== 's' && !o.in) at[o.id] = { x: o.x, y: o.y };
+  const at = {}, holes = {};                // where each coin lies, and which pocket the others went down
+  for (const o of world.bodies) if (o.in) holes[o.id] = o.hole; else if (o.id !== 's') at[o.id] = { x: o.x, y: o.y };
   return {
-    at,
+    at, holes,
     men: world.pocketed.filter((id) => id !== 's'),
     striker: world.pocketed.includes('s'),
     touched: world.touched,

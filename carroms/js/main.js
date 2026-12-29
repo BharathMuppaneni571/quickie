@@ -8,6 +8,8 @@ import { Table, picture } from './draw.js';
 import { Link, newCode, validState, validShot, cleanName } from './net.js';
 import * as sound from './sound.js';
 import { status, boardResult, sideName } from './words.js';
+import { Marks, office, tapped, pocketAt, money } from './office.js';
+import { PLACES, COIN, RAIDS_TO_BUY, holeAt, helpOf, offer, timesOf } from './business.js';
 import { myId, cleanId, myName, friendsIn, played, roomLink, roomInUrl, leads, waitWords, friendsList } from '../../shared/friends.js';
 import { areDyes, isDye, deal, showSwatches } from '../../shared/colours.js';
 
@@ -166,6 +168,53 @@ function paintStrip(s, who) {
 }
 const shownScore = (side) => (G.anim ? G.anim.before.scores[side] : G.st.scores[side]);
 
+/* ---------- the business game's panels ---------- */
+
+const marks = new Marks(table);
+let desk = null;
+const isBusiness = () => !!G.st?.biz;
+/** The money as the board shows it: while a strike is running, as it was before. */
+const shownState = () => (G.anim ? G.anim.before : G.st);
+const mayDeal = () => { const s = activeSeat(); return s !== null && s === G.nearShown && G.st.phase === 'play' && G.viewTo === undefined; };
+function makeDeal(id) {
+  const seat = activeSeat();
+  if (seat === null || !mayDeal()) return;
+  const after = R.deal(G.st, id);
+  if (after) { sound.wake(); act(after); }
+}
+function paintBusiness() {
+  const st = shownState(), near = G.nearShown, seat = R.actor(G.st), can = mayDeal();
+  let text = G.anim ? (st.turn === near && G.mode === 'online' ? 'Your strike.' : `${G.names[st.turn]}'s strike.`) : G.mode === 'online' && !G.connected ? lineDown() : missing() !== null ? `${G.names[missing()]}'s phone has dropped off. ${isHost() ? 'Wait for them, or play on.' : `Waiting for them, or for ${G.names[0]} to play on.`}` : status(G.st, near, G.names);
+  if (can && G.strokes < 2 && G.st.biz.dealt) text = text.replace('Now strike.', 'Now set the slider, pull back and let go.');
+  desk.paint({ st, seat: near, names: G.names, tint, text, actor: G.st.phase === 'play' ? (G.anim ? st.turn : seat) : null });
+  const sale = can && !G.st.biz.dealt && !(pull.id !== null && pull.kind === 'aim') ? new Set(PLACES.filter((p) => !offer(G.st, near, p.id).why && G.st.biz.places[p.id].o === null).map((p) => p.id)) : null;
+  marks.show(st, G.names.map((_, s) => tint(s)), sale?.size ? sale : null);
+}
+/** A coin or the striker drops: what it is worth rises off the pocket. */
+function pocketNews(e, c) {
+  const b = G.anim.before.biz, me = G.anim.before.turn, at = pocketAt(e.pocket), h = b.places[holeAt(e.pocket).id];
+  if (c === 's') return;
+  if (h.o === null || h.o === me) {
+    const x = h.o === me ? timesOf(h.l) : 1;
+    marks.say(at.x, at.y, `+${money(COIN[c] * x)}`);
+    if (x > 1) marks.say(at.x, at.y + (at.y > 0 ? -5 : 5), `${x}x`, { size: 3, ink: '#fff4dc', wait: 0.12 });
+    if (COIN[c] * x >= 200 && !calm.matches) marks.burst(at.x, at.y, 18);
+  } else marks.say(at.x, at.y, `+${money(COIN[c])} ${G.names[h.o]}`, { ink: tint(h.o), size: 3 });
+}
+/** Deals, raids and coins that somebody else keeps, once everything has come to rest. */
+function businessNews(st) {
+  for (const e of st.log) {
+    if (['buy', 'upgrade', 'takeover'].includes(e.t)) {
+      const p = PLACES[e.p]; if (!calm.matches) marks.burst(p.x, p.y, e.t === 'upgrade' ? 14 : 26);
+      marks.say(p.x, p.y, e.t === 'upgrade' ? `Level ${e.l}` : e.t === 'buy' ? 'Sold' : 'Taken over'); navigator.vibrate?.([14, 40, 22]); sound.play('set', 100);
+    } else if (e.t === 'taken') { const p = PLACES[e.p]; marks.say(p.x, p.y, `+${money(e.n)} ${G.names[e.to]}`, { ink: tint(e.to), size: 3 }); navigator.vibrate?.(24); if (!calm.matches) marks.burst(p.x, p.y, 10); }
+    else if (e.t === 'raid') { marks.say(0, -9, `Raid ${e.m} of ${RAIDS_TO_BUY}: +${money(e.n)}`, { size: 4.2 }); navigator.vibrate?.([20, 40, 20]); }
+    else if (e.t === 'buyout') { marks.say(0, -14, `${G.names[e.to]} is bought out`, { size: 4.2, wait: 0.3 }); if (!calm.matches) marks.burst(0, 0, 50); }
+    else if (e.t === 'foul') marks.say(0, 24, `-${money(e.n)}`, { ink: '#ff8a70' });
+    else if (e.t === 'income' && e.n) marks.say(0, 9, `+${money(e.n)} from places`, { ink: tint(e.by), size: 3, wait: 0.25 });
+  }
+}
+
 /** Why nobody can move, when the line is down. */
 function lineDown() {
   if (isHost() && seats() === 4) return 'Everyone else has dropped off. The game is safe and picks up when they\'re back.';
@@ -177,7 +226,11 @@ function paintUi() {
   if (!G.st) return;
   const st = G.st, near = G.nearShown, four = seats() === 4, pairs = R.isPairs(st), actor = R.actor(st);
   const trio = four && !pairs, gone = G.anim ? null : missing();
-  strips.far.seatBox.hidden = trio; strips.far.others.hidden = !trio;
+  const business = isBusiness();
+  desk.show(business); $('game').classList.toggle('business', business); table.marks = business ? marks : null;
+  strips.near.seatBox.hidden = business;
+  strips.far.seatBox.hidden = trio || business; strips.far.others.hidden = !trio || business;
+  if (business) paintBusiness();
   if (trio) paintOthers(strips.far, near);
   else paintStrip(strips.far, pairs ? [(near + 3) % 4, (near + 1) % 4] : [1 - near]);
   paintStrip(strips.near, pairs ? [near, (near + 2) % 4] : [near]);
@@ -268,7 +321,7 @@ function showStriker() {
   table.striker = { ...baseSpot(placeOf(seat), G.strikerX[seat]), a: 0 };
   const a = G.aim;
   table.aim = a && a.power > 0
-    ? { ...a, hit: firstContact(st.pieces, table.striker.x, table.striker.y, a.dx, a.dy) } : null;
+    ? { ...a, sight: st.biz ? helpOf(st, seat).sight : 0, hit: firstContact(st.pieces, table.striker.x, table.striker.y, a.dx, a.dy) } : null;
 }
 
 function showPieces() {
@@ -281,10 +334,11 @@ const speedOf = (power) => MAX_SPEED * (0.07 + 0.93 * power * Math.sqrt(power));
 
 /** On a flat phone the far player's right is the screen's left. */
 const facing = (seat) => (seat === G.nearShown ? 1 : -1);
-const pull = { id: null };
+const pull = { id: null }, tap = { id: null };
 const board = $('board');
 board.addEventListener('pointerdown', (e) => {
   sound.wake();
+  if (isBusiness() && !G.anim) Object.assign(tap, { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() });
   const seat = activeSeat();
   if (seat === null || pull.id !== null) return;
   pull.id = e.pointerId; pull.x = e.clientX; pull.y = e.clientY; pull.seat = seat; pull.kind = null;
@@ -303,18 +357,26 @@ board.addEventListener('pointermove', (e) => {
   const bx = px * c - py * n, by = px * n + py * c;
   if (pull.kind === 'place') { moveGhost(pull.gx + bx * table.cmPerPx, pull.gy + by * table.cmPerPx); return; }
   // A finger on the board only ever aims. The striker moves with the slider.
-  if (!pull.kind && len > 9) pull.kind = 'aim';
+  if (!pull.kind && len > 9) { pull.kind = 'aim'; if (isBusiness()) paintBusiness(); }      // price tags step aside
   if (pull.kind === 'aim') {
     const power = powerOf(len);
     G.aim = power > 0 ? { dx: -bx / len, dy: -by / len, power } : null;
     showStriker(); sendAim(); redraw();
   }
 });
+/** Business: a short, still tap looks at a place. It never strikes: a strike needs a pull. */
+board.addEventListener('pointerup', (e) => {
+  if (e.pointerId !== tap.id) return;
+  tap.id = null;
+  if (!isBusiness() || G.anim || G.st.phase !== 'play' || (pull.id === e.pointerId && pull.kind === 'aim') || Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8 || performance.now() - tap.t > 600) return;
+  const r = board.getBoundingClientRect(), at = table.toBoard(e.clientX - r.left, e.clientY - r.top), p = tapped(at.x, at.y);
+  if (p) desk.inspect(p.id);
+});
 board.addEventListener('pointerup', (e) => {
   if (e.pointerId !== pull.id) return;
   pull.id = null;
   if (pull.kind === 'aim' && G.aim && canStrike(pull.seat)) strike(pull.seat, G.aim);
-  else { G.aim = null; showStriker(); sendAim(true); redraw(); }
+  else { G.aim = null; showStriker(); sendAim(true); if (isBusiness()) paintBusiness(); redraw(); }
 });
 board.addEventListener('pointercancel', (e) => {
   if (e.pointerId !== pull.id) return;
@@ -360,6 +422,7 @@ function strike(seat, aim) {
   const v = speedOf(aim.power);
   if (!strikerSpotLegal(G.st.pieces, placeOf(seat), G.strikerX[seat])) return;
   const shot = { ...baseSpot(placeOf(seat), G.strikerX[seat]), vx: aim.dx * v, vy: aim.dy * v };
+  if (isBusiness()) shot.grip = helpOf(G.st, seat).grip;
   const after = R.applyStroke(G.st, strokeResult(runToRest(makeWorld(G.st.pieces, shot))));
   G.strokes += 1; store.set('strokes', G.strokes);
   tell({ k: 'shot', shot, st: after });
@@ -398,7 +461,7 @@ function finishStroke() {
 
 /** Show a state with nothing moving, then hand over to whoever acts next. */
 function settle(st) {
-  const old = G.st;
+  const old = G.st, struck = !!G.anim;
   G.st = st;
   G.anim = null; G.aim = null; G.ghost = null; G.clock = null;
   save();
@@ -421,6 +484,7 @@ function settle(st) {
     G.strikerX[st.turn] = x;
   }
   table.ghost = st.phase === 'place' ? G.ghost : null;
+  if (st.biz && old && (struck || old.seq < st.seq)) businessNews(st);
   showStriker();
   paintUi();
   if (['boardEnd', 'gameEnd', 'matchEnd'].includes(st.phase)) { clearTimeout(G.sheetTimer); G.sheetTimer = setTimeout(showResult, st.log[0]?.t === 'concede' ? 0 : 650); }
@@ -473,6 +537,7 @@ function frame(now) {
   const dt = lastT ? Math.min(0.05, (now - lastT) / 1000) : 1 / 60;
   lastT = now;
   let busy = table.tick(dt);
+  if (table.marks && marks.tick(dt)) busy = true;
 
   if (G.tween) {
     const w = G.tween;
@@ -499,6 +564,7 @@ function frame(now) {
         table.falls.push({ id: e.id, c, x: e.x, y: e.y, vx: e.vx, vy: e.vy, a: e.a, pocket: e.pocket, t: 0 });
         navigator.vibrate?.(12);
         dropped = true;
+        if (isBusiness()) pocketNews(e, c);
       } else if (e.power > 45 && !calm.matches) table.puff(e.x, e.y, e.power);
       sound.play(e.type, e.power);
     }
@@ -587,16 +653,17 @@ function showResult() {
   const kind = R.kindOf(st), sides = st.scores.map((_, i) => i), mine = R.sideOf(st, G.nearShown);
   const total = (side) => (kind === 'race' ? (st.bestOf > 1 ? st.games[side] : 9 - R.left(st, side)) : st.scores[side]);
   const best = Math.max(...sides.map(total));
-  if (kind === 'points') sides.sort((a, b) => total(b) - total(a) || (a === mine ? -1 : 0)); else sides.sort((a) => (a === mine ? -1 : 1));
+  if (R.isSolo(st)) sides.sort((a, b) => total(b) - total(a) || (a === mine ? -1 : 0)); else sides.sort((a) => (a === mine ? -1 : 1));
+  $('tally').classList.toggle('cash', !!st.biz);
   $('tally').replaceChildren(...sides.map((side) => {
-    const d = el('div', total(side) === best && (kind === 'points' || total(1 - side) < best) ? 'lead' : '');
+    const d = el('div', total(side) === best && (R.isSolo(st) || total(1 - side) < best) ? 'lead' : '');
     const gain = kind === 'classic' && st.end?.winner === side && st.end.points ? `${st.end.points} from this board` : '';
     const games = st.bestOf > 1 ? (kind === 'race' ? 'of 2 games' : `${st.games[side]} of 2 games`) : '';
-    d.append(el('span', '', sideName(st, side, G.names)), el('b', '', total(side)), el('small', '', [gain, games, kind === 'race' && !games ? 'coins' : ''].filter(Boolean).join(', ') || '\u00a0'));
+    d.append(el('span', '', sideName(st, side, G.names)), el('b', '', st.biz ? money(total(side)) : total(side)), el('small', '', [gain, st.biz ? `${money(st.biz.cash[side])} in cash` : '', games, kind === 'race' && !games ? 'coins' : ''].filter(Boolean).join(', ') || '\u00a0'));
     return d;
   }));
   $('nextBtn').textContent = { boardEnd: 'Next board', gameEnd: 'Next game', matchEnd: 'Play again' }[st.phase];
-  closeSheet('menu');
+  closeSheet('menu'); desk.close();
   openSheet('result');
 }
 $('result').addEventListener('cancel', (e) => e.preventDefault());
@@ -610,7 +677,7 @@ $('resultLeave').addEventListener('click', () => leave());
 $('menuBtn').addEventListener('click', () => {
   const b = $('concedeBtn');
   b.dataset.sure = ''; b.textContent = 'Concede this game';
-  const free = G.st && R.kindOf(G.st) === 'points' && seats() === 4;           // then you simply leave
+  const free = G.st && R.isSolo(G.st) && seats() === 4;           // then you simply leave
   b.hidden = !G.st || free || ['gameEnd', 'matchEnd'].includes(G.st.phase) || (G.mode === 'online' && !G.connected);
   $('soundBtn').textContent = sound.soundOn() ? 'Turn sound off' : 'Turn sound on';
   openSheet('menu');
@@ -653,15 +720,18 @@ const kept = {};
 function makeRoom() {
   const game = $('game');
   if (game.hidden) return;
-  if (!upright.matches) { game.style.removeProperty('--side'); return; }
+  const thin = () => { if (isBusiness()) desk.books.classList.toggle('thin', desk.list.clientHeight < 84); };
+  if (!upright.matches) { game.style.removeProperty('--side'); thin(); return; }
   const tall = (id) => {
     const css = getComputedStyle($(id));
-    return [...$(id).children].find((c) => !c.hidden).offsetHeight + parseFloat(css.paddingTop) + parseFloat(css.paddingBottom);
+    const box = [...$(id).children].find((c) => !c.hidden);
+    return (box === desk?.books ? desk.height() : box.offsetHeight) + parseFloat(css.paddingTop) + parseFloat(css.paddingBottom);
   };
   const need = Math.ceil(tall('far') + tall('near') + $('nearRail').offsetHeight + $('farRail').offsetHeight);
   const key = `${game.clientWidth}x${game.clientHeight}${G.flat}${G.opts.kind}${G.opts.n}`;
   kept[key] = Math.max(kept[key] || 0, need);
   game.style.setProperty('--side', `${Math.max(140, Math.min(game.clientWidth - 4, game.clientHeight - kept[key]))}px`);
+  thin();
 }
 
 /** How much of the frame shows while playing, in board centimetres: four players have their names on it. */
@@ -701,6 +771,7 @@ function enterGame(st) {
   table.lamp = table.lampX = 0;
   $('game').classList.toggle('flat', flatNow());
   $('farRail').hidden = !flatNow();
+  marks.floats = []; marks.gold = [];
   show('game');
   settle(st);
   noteFriends();
@@ -753,16 +824,20 @@ const KINDS = {
     says: { 2: 'Any coin counts: black 10, white 20, the queen 50. Most points wins.', 4: 'Everyone for themselves. Any coin counts: black 10, white 20, the queen 50.' },
     lengths: { board: 'One board', boards: 'Three boards' }, usual: 'board',
   },
+  business: {
+    says: { 2: 'Buy the holes, arrows and circles. A coin that ends on your place is yours. Highest net worth wins.', 4: 'Everyone for themselves. Buy the holes, arrows and circles. A coin that ends on your place is yours.' },
+    lengths: { r8: '8 rounds', r12: '12 rounds', r20: '20 rounds' }, usual: 'r12',
+  },
   race: {
     says: { 2: 'No queen. First to clear their nine coins wins.', 4: 'No queen, in pairs. First pair to clear their nine coins wins.' },
     lengths: { board: 'One board', three: 'Best of three' }, usual: 'board',
   },
 };
 const optsFrom = (kind, n, length, clock) => ({
-  kind, n, clock, short: kind === 'classic' && length === 'board', bestOf: length === 'three' ? 3 : 1, boards: length === 'boards' ? 3 : 1,
+  kind, n, clock, short: kind === 'classic' && length === 'board', bestOf: length === 'three' ? 3 : 1, boards: length === 'boards' ? 3 : 1, rounds: { r8: 8, r20: 20 }[length] || 12,
 });
 const anySeat = () => Math.floor(Math.random() * G.opts.n);
-const gameName = () => `${{ classic: 'Classic', points: 'Points', race: 'Race' }[G.opts.kind] || 'Classic'} game for ${G.opts.n === 4 ? 'four' : 'two'}`;
+const gameName = () => `${{ classic: 'Classic', points: 'Points', race: 'Race', business: 'Business' }[G.opts.kind] || 'Classic'} game for ${G.opts.n === 4 ? 'four' : 'two'}`;
 
 let setupFor = 'local', dyes = [0];
 /** The colour picker: a row for me, or one for each person when everybody plays on this phone. Taking somebody's colour gives them mine. */
@@ -777,7 +852,7 @@ function dyeRows(n = dyes.length) {
 /** Show only the choices that fit the game being set up. */
 function dressSetup() {
   const f = new FormData($('setupForm')), n = Number(f.get('players')), kind = f.get('kind'), K = KINDS[kind];
-  const local = setupFor === 'local', guest = setupFor === 'guest', pairs = n === 4 && kind !== 'points';
+  const local = setupFor === 'local', guest = setupFor === 'guest', pairs = n === 4 && !R.isSolo({ kind });
   $('gameOptions').hidden = $('matchOptions').hidden = guest;
   $('kindSays').textContent = K.says[n];
   for (const input of document.querySelectorAll('[name=length]')) {
@@ -794,7 +869,7 @@ function dressSetup() {
     $(`name${i}Label`).textContent = labels[i] || '';
   }
   $('names').classList.toggle('four', local && n === 4);
-  $('seatingField').hidden = !local || n === 4;
+  $('seatingField').hidden = !local || n === 4 || kind === 'business';
   if (dyes.length !== labels.length) dyeRows(labels.length);
 }
 $('setupForm').addEventListener('change', dressSetup);
@@ -829,9 +904,9 @@ $('setupForm').addEventListener('submit', (e) => {
     store.set('names', G.opts.n === 4 ? { ...saved, one, two, three, four } : { ...saved, one, two });
     const usual = G.opts.n === 4 ? ['Player 1', 'Player 2', 'Player 3', 'Player 4'] : ['Player one', 'Player two'];
     G.mode = 'local'; G.names = usual.map((u, i) => given[i] || u);
-    G.flat = G.opts.n === 2 && f.get('seating') === 'flat';
+    G.flat = G.opts.n === 2 && G.opts.kind !== 'business' && f.get('seating') === 'flat';
     history.pushState(null, '', '#table');
-    enterGame(R.newMatch({ first: anySeat(), ...G.opts }));
+    enterGame(R.newMatch({ first: anySeat(), seed: Math.floor(Math.random() * 2 ** 31), ...G.opts }));
   } else {
     store.set('names', { ...saved, me: given[0] }); myName(given[0]);
     if (setupFor === 'host') store.set('opts', { kind: G.opts.kind, length: f.get('length'), clock: G.opts.clock });
@@ -1026,7 +1101,7 @@ function seatGuest(m, peer) {
   const now = newest();
   if (m.st && (!now || m.st.seq > now.seq)) { net.inbox.push({ k: 'act', st: m.st }); tell({ k: 'act', st: m.st }, peer); }
   nameSeats();
-  if (!G.st && !net.inbox.length && G.opts.n === 2) enterGame(R.newMatch({ first: anySeat(), ...G.opts }));
+  if (!G.st && !net.inbox.length && G.opts.n === 2) enterGame(R.newMatch({ first: anySeat(), seed: Math.floor(Math.random() * 2 ** 31), ...G.opts }));
   tellTable();
   drainInbox();
 }
@@ -1076,15 +1151,15 @@ function keepTable() {
 /** Guest: the host says who sits where. */
 function takeTable(m, peer) {
   if (net.peer && net.peer !== peer && net.peerKey !== m.id) return;
-  const n = m.opts?.n, ok = [2, 4].includes(n) && ['classic', 'points', 'race'].includes(m.opts.kind)
+  const n = m.opts?.n, ok = [2, 4].includes(n) && ['classic', 'points', 'race', 'business'].includes(m.opts.kind)
     && Number.isInteger(m.seat) && m.seat > 0 && m.seat < n && typeof m.id === 'string'
     && [m.names, m.here, m.taken].every((a) => Array.isArray(a) && a.length === n);
   if (!ok) return;
-  const { kind, short, bestOf, boards, clock } = m.opts;
+  const { kind, short, bestOf, boards, clock, rounds } = m.opts;
   net.peer = peer; net.peerKey = m.id; net.gone = false; net.trouble = null;
   net.taken = m.taken.map(Boolean); net.who = Array.isArray(m.who) ? m.who : null;
   const moved = G.st && G.seat !== m.seat;
-  Object.assign(G, { seat: m.seat, opts: { kind, n, short: !!short, bestOf: bestOf === 3 ? 3 : 1, boards: boards === 3 ? 3 : 1, clock: !!clock }, here: m.here.map(Boolean) });
+  Object.assign(G, { seat: m.seat, opts: { kind, n, short: !!short, bestOf: bestOf === 3 ? 3 : 1, boards: boards === 3 ? 3 : 1, clock: !!clock, rounds: [8, 12, 20].includes(rounds) ? rounds : 12 }, here: m.here.map(Boolean) });
   G.names = m.names.map((v, i) => cleanName(v) || unnamed(i));
   if (validDyes(m.dyes)) G.dyes = m.dyes;
   const now = newest();
@@ -1153,7 +1228,7 @@ function lobbyWords() {
   if (host || again) $('shareUrl').textContent = linkNow();
   $('lobbySeats').hidden = !(four && seated);
   if (four && seated) {
-    const pairs = G.opts.kind !== 'points';
+    const pairs = !R.isSolo(G.opts);
     const seat = (i) => {
       const there = i === 0 && host ? true : !!G.here[i], taken = i === 0 || net.taken?.[i];
       const li = el('li', there ? 'in' : '');
@@ -1178,10 +1253,10 @@ function lobbyWords() {
   }
   $('lobbyStart').hidden = !(host && four && inn >= 3);
   $('lobbyStart').textContent = inn === 4 ? 'Start the game' : 'Start with three';
-  $('lobbySwap').hidden = !(host && four && inn >= 3 && G.opts.kind !== 'points');
+  $('lobbySwap').hidden = !(host && four && inn >= 3 && !R.isSolo(G.opts));
   const waited = Date.now() - (net.since || 0);
   let w = host ? 'Waiting for your friend. You can switch apps to send the link, then come back here.' : 'This usually takes a few seconds.';
-  if (four && host) w = inn === 4 ? '' : inn === 3 ? (G.opts.kind === 'points' ? 'One seat is empty. Someone can still join with the link once you\'ve started.' : 'One seat is empty. Their partner plays for both until someone joins.') : `Waiting for ${inn === 1 ? 'three' : 'two'} friends. You can switch apps to send the link, then come back here.`;
+  if (four && host) w = inn === 4 ? '' : inn === 3 ? (R.isSolo(G.opts) ? 'One seat is empty. Someone can still join with the link once you\'ve started.' : 'One seat is empty. Their partner plays for both until someone joins.') : `Waiting for ${inn === 1 ? 'three' : 'two'} friends. You can switch apps to send the link, then come back here.`;
   else if (four && seated) w = inn === 4 ? `Waiting for ${G.names[0]} to start.` : `Waiting for ${inn === 3 ? 'one more' : 'two more'}.`;
   if (again) w = again.wait;
   if (net.trouble === 'full') w = 'This table is full. Ask your friend for a new link.';
@@ -1194,7 +1269,7 @@ setInterval(lobbyWords, 3000);
 $('lobbyStart').addEventListener('click', () => {
   if (!isHost() || G.st || G.here.filter(Boolean).length < 3) return;
   sound.wake();
-  enterGame(R.newMatch({ first: anySeat(), ...G.opts, away: G.here.map((h) => !h) }));
+  enterGame(R.newMatch({ first: anySeat(), seed: Math.floor(Math.random() * 2 ** 31), ...G.opts, away: G.here.map((h) => !h) }));
   tellTable();
 });
 $('lobbySwap').addEventListener('click', () => {                 // a new partner for the host each time
@@ -1258,6 +1333,7 @@ window.addEventListener('resize', () => { if (document.body.dataset.screen !== '
 
 strips.near = buildStrip($('near'), $('nearRail'));
 strips.far = buildStrip($('far'), $('farRail'));
+desk = office({ far: $('far'), near: $('near'), on: () => ({ st: G.st, seat: G.nearShown, names: G.names, tint, mayDeal: mayDeal(), deal: makeDeal }) });
 rails = [buildRail($('nearRail'), true), buildRail($('farRail'), false)];
 friendsList({ button: $('friendsBtn'), start: playWith });
 const openLink = (at) => { history.replaceState(null, '', `#play=${at.room}`); openTable(at.room, at); };

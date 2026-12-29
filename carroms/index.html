@@ -14,10 +14,10 @@
 <link rel="icon" href="img/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script type="importmap">{"imports":{"./js/board.js":"./js/board.js?r=10","./js/draw.js":"./js/draw.js?r=12","./js/net.js":"./js/net.js?r=10","./js/physics.js":"./js/physics.js?r=10","./js/rules.js":"./js/rules.js?r=10","./js/sound.js":"./js/sound.js?r=10","./js/words.js":"./js/words.js?r=10","../shared/friends.js":"../shared/friends.js?r=1","../shared/colours.js":"../shared/colours.js?r=1","../shared/config.js":"../shared/config.js?r=1","../shared/link.js":"../shared/link.js?r=1"}}</script>
+<script type="importmap">{"imports":{"./js/board.js":"./js/board.js?r=10","./js/business.js":"./js/business.js?r=1","./js/office.js":"./js/office.js?r=1","./js/draw.js":"./js/draw.js?r=13","./js/net.js":"./js/net.js?r=11","./js/physics.js":"./js/physics.js?r=11","./js/rules.js":"./js/rules.js?r=11","./js/sound.js":"./js/sound.js?r=10","./js/words.js":"./js/words.js?r=11","../shared/friends.js":"../shared/friends.js?r=1","../shared/colours.js":"../shared/colours.js?r=1","../shared/config.js":"../shared/config.js?r=1","../shared/link.js":"../shared/link.js?r=1"}}</script>
 <link rel="preload" href="../shared/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="modulepreload" href="../shared/vendor/trystero.js">
-<link rel="stylesheet" href="css/carroms.css?r=14">
+<link rel="stylesheet" href="css/carroms.css?r=15">
 <link rel="stylesheet" href="../shared/colours.css?r=1">
 <link rel="stylesheet" href="../shared/friends.css?r=1">
 <link rel="stylesheet" href="../shared/look.css?r=1">
@@ -76,10 +76,11 @@
         <label><input type="radio" name="players" value="2" checked><span>Two</span></label>
         <label><input type="radio" name="players" value="4"><span>Four</span></label>
       </fieldset>
-      <fieldset class="three"><legend>Game</legend>
+      <fieldset class="kinds"><legend>Game</legend>
         <label><input type="radio" name="kind" value="classic" checked><span>Classic</span></label>
         <label><input type="radio" name="kind" value="points"><span>Points</span></label>
         <label><input type="radio" name="kind" value="race"><span>Race</span></label>
+        <label><input type="radio" name="kind" value="business"><span>Business</span></label>
         <p class="fine" id="kindSays" aria-live="polite"></p>
       </fieldset>
     </div>
@@ -100,6 +101,9 @@
         <label><input type="radio" name="length" value="game" checked><span></span></label>
         <label><input type="radio" name="length" value="boards"><span></span></label>
         <label><input type="radio" name="length" value="three"><span></span></label>
+        <label><input type="radio" name="length" value="r8"><span></span></label>
+        <label><input type="radio" name="length" value="r12"><span></span></label>
+        <label><input type="radio" name="length" value="r20"><span></span></label>
       </fieldset>
       <fieldset><legend>Time for each strike</legend>
         <label><input type="radio" name="clock" value="" checked><span>No limit</span></label>
@@ -151,14 +155,21 @@
   <p>Any coin is yours to pocket: black is worth 10, white 20 and the queen 50. The queen still needs a cover, but any coin will do, and she needs none if she is the last one left. Pocketing the striker costs 10 points, and whatever you sank with it goes back. When the board is empty, the most points wins.</p>
   <h3>The race</h3>
   <p>A classic board without the queen. Clear your nine coins first and you win, whatever the other side has left.</p>
+  <h3>Business</h3>
+  <p>The board is for sale. It has four sectors, Retail, Tech, Real Estate and Manufacturing, and each has a hole, an arrow and two circles. The centre circle belongs to none of them. Everyone starts with $1,000. Any coin is yours to pocket: black pays $50, white $100 and the queen $300.</p>
+  <p>Before each strike you can make one deal: buy a place, upgrade one of yours, or take one over from somebody else for twice its worth. Tap a place on the board to look at it. If you don't want to buy, just strike.</p>
+  <p>A coin that ends on somebody's place is theirs, whether it stops on their arrow or circle or drops in their hole. In your own hole a coin pays 2x or more. Your places also pay you at the start of each turn, and half as much again when you hold a whole sector. The market moves both that and what places are worth.</p>
+  <p>Upgraded arrows make your aiming line longer, and upgraded circles make your striker stop sooner after a hit.</p>
+  <p>Pocketing the striker costs $100, with one exception. Send it off a coin into a hole that somebody else owns and it's a raid: you take $150 and strike again. Three raids on the same player buy them out. Upgrading a hole wipes out the raids on its owner.</p>
+  <p>You win by owning every place, by buying everyone out, or with the highest net worth after the last round.</p>
   <h3>Four players</h3>
-  <p>Turns go round to the right. In a classic game or a race, partners sit opposite each other, share a colour and share the score. In a points game, everyone plays for themselves. If someone drops off, whoever made the link can play on without them, and they get their seat back when they return.</p>
-  <p class="fine">Classic follows the Laws of Carrom, with a board drawn to its measurements. Points and Race are house rules.</p>
+  <p>Turns go round to the right. In a classic game or a race, partners sit opposite each other, share a colour and share the score. In Points and Business, everyone plays for themselves. If someone drops off, whoever made the link can play on without them, and they get their seat back when they return.</p>
+  <p class="fine">Classic follows the Laws of Carrom, with a board drawn to its measurements. Points, Race and Business are house rules.</p>
   <button type="button" class="btn main" data-close>Got it</button>
 </dialog>
 
 <div class="toast" id="toast" role="status"></div>
 <noscript>Carroms needs JavaScript to run.</noscript>
-<script type="module" src="js/main.js?r=13"></script>
+<script type="module" src="js/main.js?r=14"></script>
 </body>
 </html>

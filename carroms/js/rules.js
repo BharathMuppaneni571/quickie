@@ -2,13 +2,15 @@
 // Numbers in comments are the Laws of Carrom. See README.md for the few that a
 // two-dimensional phone game cannot express.
 //
-// Three kinds of game: 'classic' (the Laws, for two players or two pairs), 'race' (the same
-// without the queen: first to clear nine) and 'points' (any coin, everyone for themselves).
+// Four kinds of game: 'classic' (the Laws, for two players or two pairs), 'race' (the same
+// without the queen: first to clear nine), 'points' (any coin, everyone for themselves) and
+// 'business' (points with the board's marks for sale: business.js).
 //
 // A seat is a player; a side is who they score for. Two players sit opposite each other.
 // Four sit all round, numbered to the right, so partners are two seats apart.
 
 import { openingPieces, centreSpot, anyDueSpot, dueSpotLegal } from './board.js';
+import * as Biz from './business.js';
 
 export const GAME_POINTS = 25;
 export const QUEEN_POINTS = 3;
@@ -21,10 +23,12 @@ const other = (side) => 1 - side;
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
 export const kindOf = (st) => st.kind || 'classic';
+/** Games where any coin counts and everyone plays for themselves. */
+export const isSolo = (st) => ['points', 'business'].includes(kindOf(st));
 export const seatsOf = (st) => st.n || 2;
-export const isPairs = (st) => seatsOf(st) === 4 && kindOf(st) !== 'points';
-export const sideOf = (st, seat) => (kindOf(st) === 'points' ? seat : seat % 2);
-export const sidesOf = (st) => (kindOf(st) === 'points' ? seatsOf(st) : 2);
+export const isPairs = (st) => seatsOf(st) === 4 && !isSolo(st);
+export const sideOf = (st, seat) => (isSolo(st) ? seat : seat % 2);
+export const sidesOf = (st) => (isSolo(st) ? seatsOf(st) : 2);
 /** Which side of the board a seat has: quarter turns to the right of seat 0. */
 export const placeOf = (st, seat) => (seatsOf(st) === 4 ? seat : seat * 2);
 
@@ -32,9 +36,9 @@ export const placeOf = (st, seat) => (seatsOf(st) === 4 ? seat : seat * 2);
  *  short: a classic game of one board. boards: how many a points game lasts.
  *  away: seats with nobody in them. */
 export function newMatch({
-  first = 0, bestOf = 1, clock = false, kind = 'classic', n = 2, short = false, boards = 1, away = null,
+  first = 0, bestOf = 1, clock = false, kind = 'classic', n = 2, short = false, boards = 1, away = null, rounds = 12, seed = 1,
 } = {}) {
-  const sides = kind === 'points' ? n : 2, none = () => Array(sides).fill(0);
+  const sides = isSolo({ kind }) ? n : 2, none = () => Array(sides).fill(0);
   const st = {
     v: 1, seq: 0, bestOf, clock,
     games: none(), gameNo: 1, firstOfGame: first,
@@ -42,7 +46,15 @@ export function newMatch({
   };
   if (kind !== 'classic' || n !== 2 || short) Object.assign(st, { v: 2, kind, n, short, boards });
   if (n === 4) st.away = away ? [...away] : Array(4).fill(false);
-  return startBoard(st, first);
+  startBoard(st, first);
+  if (kind === 'business') openBusiness(st, rounds, seed);
+  return st;
+}
+
+function openBusiness(st, rounds, seed) {
+  st.biz = Biz.open(seatsOf(st), { rounds, seed, first: st.turn });
+  st.queen = 'none';                                     // she is a coin like the others, worth more
+  st.scores = st.scores.map(() => Biz.START);
 }
 
 /* ---------- whose go it is ---------- */
@@ -50,6 +62,7 @@ export function newMatch({
 /** Who plays when it comes round to this seat: its owner, or in pairs their partner if they
  *  have gone. Null: nobody, so it is passed over. */
 function standIn(st, seat) {
+  if (st.biz?.out[seat]) return null;
   if (!st.away?.[seat]) return seat;
   const mate = (seat + 2) % 4;
   return isPairs(st) && !st.away[mate] ? mate : null;
@@ -62,7 +75,11 @@ function comesTo(st, seat) {
   }
 }
 /** The turn passes to the right (45, 70). */
-const passOn = (st) => comesTo(st, (st.slot ?? st.turn) + 1);
+const passOn = (st) => {
+  const from = st.turn;
+  comesTo(st, (st.slot ?? st.turn) + 1);
+  if (st.biz) Biz.turnBegins(st, from, seatsOf(st));
+};
 
 /** Who puts back a coin that `side` owes: an opponent, the one who struck if it was them,
  *  otherwise the player on their right (doubles). */
@@ -95,7 +112,7 @@ function startBoard(st, breaker) {
 
 /** The colour a side plays. In the points game every coin is anyone's. */
 const colour = (st, side) => (st.white === side ? 'w' : 'b');
-export const colourOf = (st, seat) => (kindOf(st) === 'points' ? null : colour(st, sideOf(st, seat)));
+export const colourOf = (st, seat) => (isSolo(st) ? null : colour(st, sideOf(st, seat)));
 export const left = (st, side) => st.pieces.filter((p) => p.on && p.c === colour(st, side)).length;
 /** Points still to be won on this board. */
 export const pointsLeft = (st) => st.pieces.reduce((n, p) => n + (p.on || (p.c === 'q' && st.queen === 'cover') ? VALUE[p.c] : 0), 0);
@@ -115,6 +132,8 @@ export function applyStroke(prev, res) {
     const at = res.at[p.id];
     if (at) { p.x = at.x; p.y = at.y; } else p.on = false;
   }
+
+  if (st.biz) return Biz.stroke(st, prev.pieces, res, { toCentre, passOn });
 
   // The break: three tries to touch a man, then it passes across (44, 45).
   if (!st.broken) {
@@ -344,6 +363,7 @@ export function applyTimeout(prev) {
   st.seq += 1;
   const seat = st.turn, me = sideOf(st, seat);
   st.log = [{ t: 'timeout', by: seat }];
+  if (st.biz) { passOn(st); return st; }
   if (st.queen === 'cover') { returnQueen(st); st.log.push({ t: 'queenBack', by: seat }); }
   passOn(st);
   if (!st.broken) st.tries = 0;
@@ -351,6 +371,9 @@ export function applyTimeout(prev) {
   else { st.due[me] += 1; collectDues(st, me, [], seat); }
   return st;
 }
+
+/** Business: buy, upgrade or take over a place before a strike. Null when it can't be done. */
+export const deal = (prev, id) => (prev.biz && prev.phase === 'play' && Biz.PLACES[id] ? Biz.deal(clone(prev), id) : null);
 
 /* ---------- four players: somebody goes, or comes back ---------- */
 
@@ -369,7 +392,9 @@ export function leaveOut(prev, seat) {
   if (st.turn === seat && (st.phase === 'play' || st.phase === 'place')) {
     if (st.queen === 'cover') { returnQueen(st); st.log.push({ t: 'queenBack', by: seat }); }
     if (!st.broken) st.tries = 0;
+    const from = st.turn;
     comesTo(st, st.slot);
+    if (st.biz) Biz.turnBegins(st, from, 4);
   }
   return st;
 }
@@ -387,7 +412,7 @@ export function comeBack(prev, seat) {
 export function replayBoard(prev) {
   const st = clone(prev);
   st.seq += 1;
-  if (kindOf(st) === 'points') {              // points already won stand, so the go passes instead
+  if (isSolo(st)) {                           // what is won already stands, so the go passes instead
     st.log = [{ t: 'noRoom', by: st.turn }];
     passOn(st);
     return st;
@@ -408,7 +433,7 @@ export function concede(prev, seat) {
   const winner = other(sideOf(st, seat));               // a points game only offers this to two
   st.end = { winner, points: 0, why: 'concede' };
   closeGame(st, winner);
-  if (kindOf(st) === 'points') st.phase = 'matchEnd';
+  if (isSolo(st)) st.phase = 'matchEnd';
   return st;
 }
 
@@ -450,7 +475,11 @@ export function next(prev, toss = 0) {
     st.scores = st.scores.map(() => 0);
     st.boardNo = 1;
     st.firstOfGame = (st.firstOfGame + 1) % seatsOf(st);                    // 49
-    return startBoard(st, st.firstOfGame);
+    const rounds = st.biz?.rounds, seed = st.biz?.seed;
+    delete st.biz;                           // nobody is out of the next game
+    startBoard(st, st.firstOfGame);
+    if (rounds) openBusiness(st, rounds, seed);
+    return st;
   }
   return null;
 }

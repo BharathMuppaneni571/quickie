@@ -51,6 +51,7 @@ export class Table {
     this.tint = null;          // the colour of whoever the striker belongs to
     this.size = 0;
     this.edge = FRAME;         // how much of the frame shows: less of it leaves more room for the playing surface
+    this.marks = null;         // the business game's places, painted under the coins, and its news above them
     this.onArt = null;         // called when a picture arrives and the board should be drawn again
     waiting.add(this);
     for (const n of SPRITES) fetchArt(n);
@@ -103,6 +104,7 @@ export class Table {
     g.translate(px / 2, px / 2);
     g.rotate(this.angle);
     this.drawBoard(g, px, k);
+    this.marks?.under(g, k, this.angle);
 
     if (this.ghost) this.drawPlacing(g, k);
     for (const f of this.falls) this.drawFall(g, k, f);
@@ -130,6 +132,7 @@ export class Table {
     g.drawImage(this.shade, -s / 2 + this.lampX * px * 0.17, -s / 2 + ly, s, s);
     g.restore();
     if (this.labels.length && square > 0.5) this.drawLabels(g, k, square);
+    if (this.marks) { g.save(); g.rotate(this.angle); this.marks.over(g, k, this.angle); g.restore(); }
   }
 
   /** Who sits where: brass lettering let into the rail, lit for whoever is on strike. */
@@ -241,7 +244,7 @@ export class Table {
       g.lineWidth = w * 2.1; g.strokeStyle = 'rgba(31,21,18,.62)'; g.stroke();
       g.lineWidth = w * 1.1; g.strokeStyle = '#fffaf0'; g.stroke();
       if (h.id !== null) {
-        const l = 3.2 + 6 * a.power;
+        const l = (3.2 + 6 * a.power) * (1 + 0.6 * (a.sight || 0));
         const bx = h.px + h.nx * MAN_R, by = h.py + h.ny * MAN_R;
         for (const [lw, col] of [[w * 2.6, 'rgba(31,21,18,.62)'], [w * 1.6, '#ffc247']]) {
           g.lineWidth = lw; g.strokeStyle = col;
