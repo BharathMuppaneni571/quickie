@@ -8,7 +8,7 @@ import * as sound from './sound.js';
 
 const $ = (id) => document.getElementById(id), SEATS = 4;
 const list = (a) => (a.length < 3 ? a.join(' and ') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
-const COUNT = ['', 'one', 'two', 'three', 'four'], PLACE = ['1st', '2nd', '3rd', '4th'], BOTS = ['', 'Asha', 'Ravi', 'Meera'];
+const COUNT = ['', 'one', 'two', 'three', 'four'], FULL = ['', '', 'Both places are taken.', 'All three places are taken.', 'All four places are taken.'], PLACE = ['1st', '2nd', '3rd', '4th'], BOTS = ['', 'Asha', 'Ravi', 'Meera'];
 
 /** game: { key, app, title, invite, rules: R, board, opts: {default}, optsWords(opts), chip(g, seat), say: { turn, move, rolled }, scores(g, seat) } */
 export function play(game) {
@@ -25,6 +25,7 @@ export function play(game) {
   const G = { mode: null, seat: 0, names: ['', '', '', ''], here: [], taken: [], opts: { ...game.opts }, count: 4, g: null, shown: null, queue: [], ready: false };
   const net = { link: null, code: null, id: null, said: '', guests: [], peer: null, release: null };
   const isHost = () => G.seat === 0, keeps = () => G.mode !== 'online' || isHost();
+  const validCount = (n) => Number.isInteger(n) && n >= 2 && n <= SEATS;
   const connected = () => (isHost() ? net.guests.some((g) => g.peer) : !!net.peer);
 
   /* ---------- small things ---------- */
@@ -228,11 +229,12 @@ export function play(game) {
 
   let setupFor = 'host';
   function openSetup(kind) {
-    setupFor = kind; const saved = store.get('me') || {}, near = kind === 'same' || kind === 'solo' || (kind === 'change' && G.mode !== 'online');
+    setupFor = kind; const saved = store.get('me') || {}, here = kind === 'change' && G.mode === 'online' ? 1 + net.guests.filter((g) => g.peer).length : 0;
     $('setupTitle').textContent = { host: 'Set up the game', guest: 'You\'re invited', same: 'Play on this phone', solo: 'Play the computer' }[kind] || 'Change the game';
     $('setupGo').textContent = { host: 'Get the link', guest: 'Join the game' }[kind] || (kind === 'change' && G.mode === 'online' ? 'Done' : 'Start');
-    $('nameField').hidden = !(kind === 'host' || kind === 'guest'); $('optionField').hidden = kind === 'guest'; $('countField').hidden = !near; $('name').value = saved.name || '';
+    $('nameField').hidden = !(kind === 'host' || kind === 'guest'); $('optionField').hidden = kind === 'guest'; $('countField').hidden = kind === 'guest'; $('name').value = saved.name || '';
     const f = $('setupForm').elements, o = kind === 'change' ? G.opts : { ...game.opts, ...saved.opts }; for (const [k, v] of Object.entries(o)) if (f[k]) f[k].value = v; f.count.value = String(kind === 'change' ? G.count : saved.count || 4);
+    for (const c of f.count) c.disabled = Number(c.value) < here;                         // nobody who has joined is sent away
     openSheet('setup'); $('setup').scrollTop = 0;
   }
   $('goOnline').addEventListener('click', () => { sound.wake(); openSetup('host'); });
@@ -242,11 +244,11 @@ export function play(game) {
   $('setupForm').addEventListener('submit', (e) => {
     if (e.submitter?.value === 'cancel') { if (setupFor === 'guest') goHome(); return; }
     sound.wake();
-    const f = $('setupForm').elements, name = cleanName(f.name.value), opts = Object.fromEntries(Object.keys(game.opts).map((k) => [k, f[k].value])), saved = store.get('me') || {}, near = !$('countField').hidden;
-    store.set('me', { ...saved, ...($('nameField').hidden ? {} : { name }), ...($('optionField').hidden ? {} : { opts }), ...(near ? { count: Number(f.count.value) } : {}) });
-    if (!$('optionField').hidden && R.validOpts(opts)) G.opts = opts; if (near) G.count = Number(f.count.value);
+    const f = $('setupForm').elements, name = cleanName(f.name.value), opts = Object.fromEntries(Object.keys(game.opts).map((k) => [k, f[k].value])), saved = store.get('me') || {}, sized = !$('countField').hidden;
+    store.set('me', { ...saved, ...($('nameField').hidden ? {} : { name }), ...($('optionField').hidden ? {} : { opts }), ...(sized ? { count: Number(f.count.value) } : {}) });
+    if (!$('optionField').hidden && R.validOpts(opts)) G.opts = opts; if (sized) G.count = Number(f.count.value);
     if (setupFor === 'host') host(name); else if (setupFor === 'guest') join(name);
-    else if (setupFor === 'change' && G.mode === 'online') tellTable();
+    else if (setupFor === 'change' && G.mode === 'online') { while (net.guests.length >= G.count && net.guests.some((g) => !g.peer)) net.guests.splice(net.guests.findIndex((g) => !g.peer), 1); tellTable(); }
     else {
       if (setupFor !== 'change') Object.assign(G, { mode: setupFor, seat: 0, g: null }); G.names = G.mode === 'solo' ? BOTS.with(0, 'You') : COLOURS.map((c) => c.name);
       if (location.hash !== '#here') history.pushState(null, '', '#here'); start();
@@ -259,7 +261,7 @@ export function play(game) {
   const codeInUrl = () => /^#game=([a-z0-9]{8,24})$/.exec(location.hash)?.[1] || null;
 
   function save() {
-    if (G.mode === 'online') { if (!net.code) return; const rec = { code: net.code, seat: G.seat, id: net.id, said: net.said, names: G.names, taken: G.taken, opts: G.opts, g: G.g, met: net.met, at: Date.now(), guests: net.guests.map(({ seat, id, name }) => ({ seat, id, name })) }; store.set('table', rec, sessionStorage); store.set('table', rec); } else if (G.g) store.set('local', { mode: G.mode, names: G.names, opts: G.opts, count: G.count, g: G.g, at: Date.now() });
+    if (G.mode === 'online') { if (!net.code) return; const rec = { code: net.code, seat: G.seat, id: net.id, said: net.said, names: G.names, taken: G.taken, opts: G.opts, count: G.count, g: G.g, met: net.met, at: Date.now(), guests: net.guests.map(({ seat, id, name }) => ({ seat, id, name })) }; store.set('table', rec, sessionStorage); store.set('table', rec); } else if (G.g) store.set('local', { mode: G.mode, names: G.names, opts: G.opts, count: G.count, g: G.g, at: Date.now() });
   }
   function forget() { if (store.get('table')?.code === net.code) store.drop('table'); store.drop('table', sessionStorage); }
 
@@ -272,7 +274,7 @@ export function play(game) {
     let rec = store.get('table', sessionStorage); if (rec?.code !== code) rec = store.get('table');
     if (rec?.code === code && R.validOpts(rec.opts) && (!rec.g || R.validGame(rec.g)) && Array.isArray(rec.guests) && await claim(code, rec.id)) {
       Object.assign(net, { code, id: rec.id, said: rec.said || '', met: rec.met, guests: rec.guests.map((g) => ({ ...g, peer: null })) });
-      Object.assign(G, { mode: 'online', seat: rec.seat, names: rec.names, taken: rec.taken || [], here: [], opts: rec.opts, g: rec.seat === 0 ? rec.g : null, queue: [], ready: false, resulted: null });
+      Object.assign(G, { mode: 'online', seat: rec.seat, names: rec.names, taken: rec.taken || [], here: [], opts: rec.opts, count: validCount(rec.count) ? rec.count : SEATS, g: rec.seat === 0 ? rec.g : null, queue: [], ready: false, resulted: null });
       if (location.hash !== `#game=${code}`) history.pushState(null, '', `#game=${code}`);
       startLink(); showLobby();
       // The host's phone holds the game, so it goes straight back into one that is on.
@@ -314,16 +316,17 @@ export function play(game) {
       return;
     }
     if (m.k === 'table') { takeTable(m, peer); return; }
-    if (peer !== net.peer) { if (m.k === 'full' && !net.peer) { net.full = true; lobbyWords(); } return; }
+    if (peer !== net.peer) { if (m.k === 'full' && !net.peer) { net.full = true; G.count = validCount(m.count) ? m.count : SEATS; lobbyWords(); } return; }
     if (m.k === 'bye') { net.gone = true; net.peer = null; lobbyWords(); words(); if ($('result').open) resultButtons(); }
   }
-  /** Host: someone says hello. A known face gets their own seat back. */
+  /** Host: someone says hello. A known face gets their own seat back, and so does the same name from another browser. */
   function seatGuest(m, peer) {
     if (typeof m.id !== 'string' || m.id.length > 40) return;
     let g = net.guests.find((x) => x.id === m.id); const on = G.g && G.g.phase !== 'over';
     if (!g) {
-      const kept = (s) => net.guests.some((x) => x.seat === s) || (on && G.g.seats.includes(s)); let seat = 1; while (seat < SEATS && kept(seat)) seat++;
-      if (seat === SEATS) { const off = net.guests.find((x) => !x.peer && !(on && G.g.seats.includes(x.seat))); if (!off) { net.link.send({ k: 'full' }, peer); return; } seat = off.seat; net.guests = net.guests.filter((x) => x !== off); }
+      const playing = (s) => on && G.g.seats.includes(s), kept = (s) => s === 0 || net.guests.some((x) => x.seat === s) || playing(s), places = [0, 1, 2, 3], name = cleanName(m.name);
+      let seat = places.filter(kept).length < G.count ? places.find((s) => !kept(s)) : null;
+      if (seat === null) { const off = net.guests.find((x) => !x.peer && (!playing(x.seat) || x.name === name)); if (!off) { net.link.send({ k: 'full', count: G.count }, peer); return; } seat = off.seat; net.guests = net.guests.filter((x) => x !== off); }
       g = { id: m.id, seat }; net.guests.push(g);
     }
     Object.assign(g, { peer, name: cleanName(m.name) }); net.trouble = null; net.met = true; G.away = null; tellTable(); next();
@@ -336,14 +339,14 @@ export function play(game) {
   function tellTable() {
     if (!isHost() || G.mode !== 'online') return; nameSeats();
     G.here = [0, 1, 2, 3].map((s) => s === 0 || net.guests.some((g) => g.seat === s && !!g.peer)); G.taken = [0, 1, 2, 3].map((s) => s === 0 || net.guests.some((g) => g.seat === s));
-    for (const g of net.guests) if (g.peer) net.link.send({ k: 'table', seat: g.seat, names: G.names, here: G.here, taken: G.taken, opts: G.opts, g: G.g }, g.peer);
+    for (const g of net.guests) if (g.peer) net.link.send({ k: 'table', seat: g.seat, names: G.names, here: G.here, taken: G.taken, opts: G.opts, count: G.count, g: G.g }, g.peer);
     save(); lobbyWords(); if (!G.busy) words(); if ($('result').open) resultButtons();
   }
   /** Guest: the host's word on everything. */
   function takeTable(m, peer) {
     if (!Number.isInteger(m.seat) || m.seat < 1 || m.seat >= SEATS || !R.validOpts(m.opts) || (m.g && !R.validGame(m.g)) || ![m.names, m.here, m.taken].every((a) => Array.isArray(a) && a.length === SEATS)) return;
     const was = G.g, fresh = net.peer !== peer; Object.assign(net, { peer, gone: false, full: false, trouble: null, met: true });
-    Object.assign(G, { seat: m.seat, names: m.names.map(cleanName), here: m.here.map(Boolean), taken: m.taken.map(Boolean), opts: m.opts, g: m.g || null }); save(); lobbyWords();
+    Object.assign(G, { seat: m.seat, names: m.names.map(cleanName), here: m.here.map(Boolean), taken: m.taken.map(Boolean), opts: m.opts, count: validCount(m.count) ? m.count : SEATS, g: m.g || null }); save(); lobbyWords();
     const g = G.g; if (!g) { if (document.body.dataset.screen === 'play') showLobby(); preload(); return; }
     if ($('result').open) resultButtons();
     if (was?.n !== g.n || document.body.dataset.screen !== 'play') { if (g.phase === 'over' && document.body.dataset.screen !== 'play') { preload(); return; } Object.assign(G, { queue: [], ready: false, shown: null, resulted: null }); enter(); return; }
@@ -358,17 +361,18 @@ export function play(game) {
   function lobbyWords() {
     if (G.mode !== 'online' || $('lobby').hidden) return;
     const lead = isHost(), n = G.here.filter(Boolean).length, met = lead || !!net.peer;
-    $('lobbyTitle').textContent = lead ? 'Bring them in' : met ? 'You\'re in' : 'Joining';
-    $('lobbyText').textContent = met ? `${game.optsWords(G.opts)} ${lead ? 'Two to four can play.' : `${G.names[0]} starts the game.`}` : 'Looking for your friend\'s phone.';
+    $('lobbyTitle').textContent = lead ? (G.count === 2 ? 'Bring your friend in' : 'Bring them in') : met ? 'You\'re in' : 'Joining';
+    $('lobbyText').textContent = met ? `${game.optsWords(G.opts)} ${lead ? `A game for ${COUNT[G.count]}.` : `${G.names[0]} starts the game.`}` : 'Looking for your friend\'s phone.';
     $('lobbySeats').hidden = !met;
-    $('lobbySeats').replaceChildren(...[0, 1, 2, 3].map((s) => { const li = document.createElement('li'), dot = document.createElement('i'), who = document.createElement('b'), what = document.createElement('small'), taken = G.taken[s]; dot.style.background = COLOURS[s].paint; who.textContent = taken ? (s === G.seat ? `${G.names[s]} (you)` : G.names[s]) : 'Free'; what.textContent = !taken ? '' : G.here[s] ? COLOURS[s].name : 'Away'; li.classList.toggle('in', !!(taken && G.here[s])); li.append(dot, who, what); return li; }));
+    const spare = [0, 1, 2, 3].filter((s) => !G.taken[s]).slice(0, Math.max(0, G.count - G.taken.filter(Boolean).length));
+    $('lobbySeats').replaceChildren(...[0, 1, 2, 3].filter((s) => G.taken[s] || spare.includes(s)).map((s) => { const li = document.createElement('li'), dot = document.createElement('i'), who = document.createElement('b'), what = document.createElement('small'), taken = G.taken[s]; dot.style.background = COLOURS[s].paint; who.textContent = taken ? (s === G.seat ? `${G.names[s]} (you)` : G.names[s]) : 'Free'; what.textContent = !taken ? '' : G.here[s] ? COLOURS[s].name : 'Away'; li.classList.toggle('in', !!(taken && G.here[s])); li.append(dot, who, what); return li; }));
     $('lobbyLink').hidden = !lead; $('shareUrl').textContent = lead ? linkFor(net.code) : ''; $('share').hidden = !navigator.share;
     $('lobbyStart').hidden = !lead || n < 2; $('lobbyStart').textContent = `Start with ${COUNT[n]}`; $('share').classList.toggle('main', n < 2); $('copy').classList.toggle('main', !navigator.share && n < 2);
     $('lobbyChange').hidden = !lead;
     $('lobbyWait').textContent = net.trouble === 'unsupported' ? 'This browser can\'t connect to other phones. Try Chrome or Safari.'
       : net.trouble === 'blocked' ? 'One of your networks refuses direct lines. Try switching between Wi-Fi and mobile data.'
-        : net.full ? 'All four places are taken.' : net.gone ? 'Your friend has closed this game.'
-          : lead ? (n < 2 ? 'Keep this page open. They show up here as they join.' : '') : met ? 'Keep this page open.' : 'Ask them to keep their page open.';
+        : net.full ? FULL[G.count] : net.gone ? 'Your friend has closed this game.'
+          : lead ? (n < 2 ? `Keep this page open. ${G.count === 2 ? 'Your friend shows up here on joining.' : 'They show up here as they join.'}` : '') : met ? 'Keep this page open.' : 'Ask them to keep their page open.';
   }
   $('share').addEventListener('click', () => { navigator.share({ title: game.title, text: game.invite, url: linkFor(net.code) }).catch(() => {}); });
   $('copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(linkFor(net.code)); toast('Link copied'); } catch { getSelection().selectAllChildren($('shareUrl')); toast('Press and hold the link to copy it'); } });

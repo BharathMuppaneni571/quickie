@@ -212,6 +212,8 @@ fieldset input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 
 fieldset label > span { display: grid; place-items: center; min-height: 48px; height: 100%; padding: 6px 8px; text-align: center; border: 2px solid var(--rule); border-radius: 8px; font-weight: 550; line-height: 1.15; font-size: 16px; }
 fieldset input:checked + span { background: var(--ground); border-color: var(--ground); color: var(--chalk); }
 fieldset input:focus-visible + span { outline: 3px solid var(--marigold); outline-offset: 2px; }
+fieldset input:disabled { cursor: default; }
+fieldset input:disabled + span { opacity: 0.4; }
 .sheet .row { margin-top: 20px; }
 .sheet:has(.stay) { scroll-padding-bottom: 96px; }
 .sheet .row.stay { position: sticky; bottom: calc(-22px - var(--safe-b)); margin: 6px -22px calc(-22px - var(--safe-b)); padding: 12px 22px calc(14px + var(--safe-b)); background: var(--chalk); border-top: 1px solid var(--hair); }
