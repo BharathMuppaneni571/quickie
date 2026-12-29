@@ -60,7 +60,7 @@ function hitDiscs(world, a, b, events) {
   a.vx -= jt * tx * a.im; a.vy -= jt * ty * a.im;
   b.vx += jt * tx * b.im; b.vy += jt * ty * b.im;
   a.w -= jt * a.r * a.ii; b.w -= jt * b.r * b.ii;
-  if (vn < -6) bump(events, 'disc', (a.x + b.x) / 2, (a.y + b.y) / 2, -vn, b.id);
+  if (vn < -6) bump(events, a.id === 's' || b.id === 's' ? 'strike' : 'disc', (a.x + b.x) / 2, (a.y + b.y) / 2, -vn, b.id);
   return true;
 }
 
