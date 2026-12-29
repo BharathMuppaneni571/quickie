@@ -6,7 +6,7 @@ change and share, for any purpose, with no credit needed. Credit is given here a
 
 | Pack | What was used |
 | --- | --- |
-| [Casino Audio](https://kenney.nl/assets/casino-audio) | a small solid piece landing on a wooden table (`die-throw`), hard clay pieces knocking together (`chip-lay`, `chips-stack`) |
+| [Casino Audio](https://kenney.nl/assets/casino-audio) | a small solid piece landing on a wooden table (`die-throw`), a hard clay piece laid down (`chip-lay`) |
 | [Impact Sounds](https://kenney.nl/assets/impact-sounds) | knocks on wood (`impactWood`), soft landings (`impactSoft`), a light tap (`impactGeneric`) |
 
 Licence as stated by the author: the Casino Audio page says "CC0 License", and

@@ -13,7 +13,7 @@ try { on = localStorage.getItem('carroms:sound') !== 'off'; } catch { /* private
 // Fetched at once, so the first strike already has its sound. A missing file only means silence.
 for (const [name, n] of Object.entries(TAKES)) {
   files[name] = Array.from({ length: n }, (_, i) =>
-    fetch(new URL(`../sounds/${name}-${i + 1}.wav`, import.meta.url))
+    fetch(new URL(`../sounds/${name}-${i + 1}.wav?r=2`, import.meta.url))
       .then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null));
 }
 
