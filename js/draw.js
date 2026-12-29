@@ -25,8 +25,10 @@ export class Table {
   constructor(canvas) {
     this.canvas = canvas;
     this.g = canvas.getContext('2d');
-    this.angle = 0;            // view rotation: 0 for seat 0, PI for seat 1
-    this.lamp = 0;             // where the light hangs, -1 (far seat) to 1 (near seat)
+    this.angle = 0;            // view rotation, a quarter turn for each place round the board
+    this.lamp = 0;             // where the light hangs, -1 (far side) to 1 (near side)
+    this.lampX = 0;            // and -1 (left) to 1 (right)
+    this.labels = [];          // names on the frame when four play: {turn, text, on, away}
     this.discs = [];           // {id, c, x, y, a}
     this.falls = [];           // discs dropping into pockets
     this.dust = [];
@@ -92,15 +94,39 @@ export class Table {
     // The lamp leans over whoever is on strike.
     g.rotate(-this.angle);
     // Daylight on the rail stays put while the board turns, and only fits it square on.
-    const square = Math.abs(Math.cos(this.angle)) ** 12;
+    const square = Math.max(Math.abs(Math.cos(this.angle)), Math.abs(Math.sin(this.angle))) ** 12;
     if (square > 0.01) { g.globalAlpha = square; g.drawImage(this.sheen, -px / 2, -px / 2); g.globalAlpha = 1; }
     g.save();
     g.beginPath();
     g.roundRect(-px / 2, -px / 2, px, px, 2.2 * k);
     g.clip();
     const s = px * 1.9, ly = this.lamp * px * 0.17;
-    g.drawImage(this.shade, -s / 2, -s / 2 + ly, s, s);
+    g.drawImage(this.shade, -s / 2 + this.lampX * px * 0.17, -s / 2 + ly, s, s);
     g.restore();
+    if (this.labels.length && square > 0.5) this.drawLabels(g, k, square);
+  }
+
+  /** Who sits where: brass lettering let into the rail, lit for whoever is on strike. */
+  drawLabels(g, k, alpha) {
+    const at = HALF + FRAME * 0.56, room = 44 * k;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const l of this.labels) {
+      g.save();
+      g.rotate(-l.turn * Math.PI / 2);             // the place to my right is a quarter turn round
+      g.translate(0, at * k);
+      if (l.turn === 2) g.rotate(Math.PI);         // the far name reads the right way up
+      g.font = `650 ${3.1 * k}px "Anek Latin", system-ui, sans-serif`;
+      g.globalAlpha = alpha * (l.away ? 0.5 : 1);
+      g.fillStyle = 'rgba(12,3,1,.75)';
+      g.fillText(l.text, 0, 0.42 * k, room);
+      g.fillStyle = l.on ? '#ffc247' : '#ecd2a0';
+      g.fillText(l.text, 0, 0.26 * k, room);
+      if (l.on) {
+        const w = Math.min(room, g.measureText(l.text).width) / 2 + 2.2 * k;
+        for (const sx of [-w, w]) { g.beginPath(); g.arc(sx, 0, 0.62 * k, 0, TAU); g.fill(); }
+      }
+      g.restore();
+    }
   }
 
   drawShadow(g, k, d) {
@@ -108,7 +134,7 @@ export class Table {
     const sp = d.id === 's' ? this.sprites.shadowStriker : this.sprites.shadowMan;
     // Shadows point away from the lamp, wherever it hangs.
     const c = Math.cos(this.angle), n = Math.sin(this.angle);
-    const lx = this.lamp * 14 * n, ly = this.lamp * 14 * c;
+    const lx = (this.lampX * c + this.lamp * n) * 14, ly = (this.lamp * c - this.lampX * n) * 14;
     const ox = (d.x - lx) * 0.012, oy = (d.y - ly) * 0.012;
     const w = sp.width;
     g.drawImage(sp, (d.x + ox) * k - w / 2, (d.y + oy) * k - w / 2 + r * 0.05 * k);

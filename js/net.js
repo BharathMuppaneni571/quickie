@@ -127,22 +127,30 @@ export class Link {
 }
 
 const num = (v, lim) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= lim;
-const pair = (a, lim) => Array.isArray(a) && a.length === 2 && a.every((v) => num(v, lim));
+const list = (a, n, ok) => Array.isArray(a) && a.length === n && a.every(ok);
 
 /** Never trust the shape of what arrives: a broken message must not break the game. */
 export function validState(st) {
-  return !!st && typeof st === 'object' && st.v === 1 && num(st.seq, 1e7) && Array.isArray(st.pieces) && st.pieces.length === 19
-    && st.pieces.every((p, i) => p && p.id === i && ['w', 'b', 'q'].includes(p.c) && num(p.x, 80) && num(p.y, 80) && typeof p.on === 'boolean')
-    && [0, 1].includes(st.turn) && [0, 1].includes(st.white) && [0, 1].includes(st.breaker)
-    && pair(st.scores, 99) && pair(st.games, 9) && pair(st.due, 99) && Array.isArray(st.opened) && st.opened.length === 2
+  if (!st || typeof st !== 'object' || ![1, 2].includes(st.v)) return false;
+  const kind = st.kind ?? 'classic', n = st.n ?? 2;
+  if (!['classic', 'race', 'points'].includes(kind) || ![2, 4].includes(n)) return false;
+  const sides = kind === 'points' ? n : 2, points = kind === 'points';
+  const seat = (v) => Number.isInteger(v) && v >= 0 && v < n, side = (v) => Number.isInteger(v) && v >= 0 && v < sides;
+  const flag = (v) => typeof v === 'boolean';
+  return num(st.seq, 1e7) && Array.isArray(st.pieces) && st.pieces.length === 19
+    && st.pieces.every((p, i) => p && p.id === i && ['w', 'b', 'q'].includes(p.c) && num(p.x, 80) && num(p.y, 80) && flag(p.on))
+    && seat(st.turn) && side(st.white) && seat(st.breaker)
+    && list(st.scores, sides, (v) => num(v, 2000)) && list(st.games, sides, (v) => num(v, 9))
+    && list(st.due, sides, (v) => num(v, 99)) && list(st.opened, sides, flag)
+    && (n === 2 || (list(st.away, 4, flag) && seat(st.slot)))
     && ['play', 'place', 'boardEnd', 'gameEnd', 'matchEnd'].includes(st.phase)
-    && ['board', 'cover', 0, 1].includes(st.queen) && [1, 3].includes(st.bestOf)
-    && num(st.boardNo, 999) && num(st.gameNo, 9)
-    && (st.phase !== 'place' || (Array.isArray(st.toPlace) && st.toPlace.length > 0 && [0, 1].includes(st.placing)
+    && (['board', 'cover', 'none'].includes(st.queen) || side(st.queen)) && [1, 3].includes(st.bestOf)
+    && num(st.boardNo, 999) && num(st.gameNo, 9) && (!points || [1, 3].includes(st.boards))
+    && (st.phase !== 'place' || (!points && Array.isArray(st.toPlace) && st.toPlace.length > 0 && seat(st.placing)
       && st.toPlace.every((id) => Number.isInteger(id) && id > 0 && id < 19)))
-    && (st.end === null || (typeof st.end === 'object' && [0, 1].includes(st.end.winner)))
-    && Array.isArray(st.log) && st.log.length < 12 && st.log.every((e) => e && typeof e.t === 'string');
+    && (st.end === null || (typeof st.end === 'object' && (side(st.end.winner) || (points && st.end.winner === null))))
+    && Array.isArray(st.log) && st.log.length < 12 && st.log.every((e) => e && typeof e.t === 'string' && (e.by === undefined || seat(e.by)));
 }
 
-export const validShot = (s) => !!s && num(s.x, 22) && num(s.y, 30) && num(s.vx, 450) && num(s.vy, 450);
+export const validShot = (s) => !!s && num(s.x, 30) && num(s.y, 30) && num(s.vx, 450) && num(s.vy, 450);
 export const cleanName = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 16);

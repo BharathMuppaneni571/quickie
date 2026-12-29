@@ -1,5 +1,5 @@
 import {
-  BASE_CIRCLE_X, BASE_FREE_X, HALF, FRAME, STRIKER_R, seatY, snapStriker, strikerSpotLegal,
+  BASE_CIRCLE_X, BASE_FREE_X, BASE_Y, HALF, FRAME, STRIKER_R, baseSpot, fromPlace, snapStriker, strikerSpotLegal,
   dueSpotLegal, anyDueSpot, openingPieces,
 } from './board.js';
 import { DT, MAX_SPEED, makeWorld, step, runToRest, strokeResult, firstContact } from './physics.js';
@@ -7,7 +7,7 @@ import * as R from './rules.js';
 import { Table, discImage } from './draw.js';
 import { Link, newCode, validState, validShot, cleanName } from './net.js';
 import * as sound from './sound.js';
-import { status, boardResult } from './words.js';
+import { status, boardResult, sideName } from './words.js';
 
 const $ = (id) => document.getElementById(id);
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -26,8 +26,9 @@ const G = {
   names: ['Player one', 'Player two'],
   seat: 0,               // online: my seat
   flat: false,           // local: phone lying between the players
-  opts: { bestOf: 1, clock: false },
-  strikerX: [0, 0],
+  opts: { kind: 'classic', n: 2, bestOf: 1, clock: false },
+  here: [],              // online: which seats have someone on the line
+  strikerX: [0, 0, 0, 0],  // each player's striker, measured to the right along their own base line
   aim: null,             // {dx, dy, power}
   anim: null,            // the stroke being shown
   tween: null,           // men sliding into the opening arrangement
@@ -36,13 +37,18 @@ const G = {
   clock: null,           // ms left on the shot clock
   strokes: store.get('strokes') || 0,
 };
-const net = { link: null, code: null, id: null, peer: null, peerKey: null, inbox: [], release: null };
+/** The host (seat 0) holds the table: guests talk only to the host, who passes each move on.
+ *  guests: host only, [{seat, id, name, peer, gone}]. peer, peerKey: guest only, the host's. */
+const net = { link: null, code: null, id: null, guests: [], peer: null, peerKey: null, inbox: [], release: null };
+const isHost = () => G.seat === 0;
 
 /* ---------- which seat is where ---------- */
 
 const upright = window.matchMedia('(orientation: portrait)');
 /** Sitting across a flat phone only works upright; held sideways, the board turns to each player. */
 const flatNow = () => G.flat && upright.matches;
+const seats = () => (G.st ? R.seatsOf(G.st) : G.opts.n);
+const placeOf = (seat) => R.placeOf(G.st, seat);
 const nearSeat = () => (G.mode === 'online' ? G.seat : flatNow() ? 0 : (G.st ? R.actor(G.st) ?? G.nearWas ?? 0 : 0));
 const mayAct = (seat) => {
   if (!G.st || G.anim || G.tween || R.actor(G.st) !== seat) return false;
@@ -51,7 +57,11 @@ const mayAct = (seat) => {
 const canStrike = (seat) => mayAct(seat) && G.st.phase === 'play';
 /** The seat this device is playing right now, if it is this device's go. */
 const activeSeat = () => { const s = G.st && R.actor(G.st); return s !== null && s !== undefined && mayAct(s) ? s : null; };
-const screenSign = () => (Math.cos(table.angle) >= 0 ? 1 : -1);
+/** Someone whose go it is, but who isn't there to take it. */
+const missing = () => {
+  const s = G.st && R.actor(G.st);
+  return G.mode === 'online' && seats() === 4 && G.connected && s !== null && s !== undefined && s !== G.seat && !G.here[s] ? s : null;
+};
 
 /* ---------- score strips ---------- */
 
@@ -68,8 +78,8 @@ const el = (tag, cls, text) => {
 const strips = { near: null, far: null };
 function buildStrip(host, rail) {
   const seat = el('div', 'seat');
-  const who = el('div', 'who'), name = el('b'), games = el('span', 'games');
-  who.append(name, games);
+  const who = el('div', 'who'), names = el('b'), games = el('span', 'games');
+  who.append(names, games);
   const men = el('div', 'men'), slots = [];
   for (let i = 0; i < 10; i++) { const m = el('i', i === 9 ? 'q' : ''); slots.push(m); men.append(m); }
   const owes = el('span'); men.append(owes);
@@ -77,29 +87,54 @@ function buildStrip(host, rail) {
   say.setAttribute('aria-live', 'polite');
   const clock = el('div', 'clock'), bar = el('div'); clock.append(bar); clock.hidden = true;
   const place = el('div', 'place-row row'); place.hidden = true;
-  const put = el('button', 'btn main', 'Put it here'), forgo = el('button', 'btn', 'Let them off');
-  put.type = forgo.type = 'button';
+  const put = el('button', 'btn main', 'Put it here'), forgo = el('button', 'btn', 'Let them off'), skip = el('button', 'btn main');
+  put.type = forgo.type = skip.type = 'button';
   put.addEventListener('click', putDown);
   forgo.addEventListener('click', () => act(R.forgoPlacement(G.st)));
-  place.append(put, forgo);
+  skip.addEventListener('click', () => { const s = missing(); if (s !== null) act(R.leaveOut(G.st, s)); });
+  place.append(put, forgo, skip);
+  const others = el('div', 'others'); others.hidden = true;
   seat.append(who, score, men, clock, say);
-  host.replaceChildren(seat);
+  host.replaceChildren(seat, others);
   rail.append(place);                    // beside the board, where the slider would be: never off screen
-  return { host, name, games, slots, owes, score, say, clock, bar, place, put, forgo, filled: -1 };
+  return { host, seatBox: seat, names, games, slots, owes, score, say, clock, bar, place, put, forgo, skip, others, filled: -1 };
 }
 
-function paintStrip(s, seat) {
-  const st = G.st, c = R.colourOf(st, seat);
-  s.name.textContent = G.names[seat];
-  s.games.textContent = st.games[seat] ? `${st.games[seat]} ${st.games[seat] === 1 ? 'game' : 'games'}` : '';
-  s.score.textContent = shownScore(seat);
+/** The points game with four: the other three share the far strip, left to right as they sit. */
+function paintOthers(s, near) {
+  s.others.replaceChildren(...[3, 2, 1].map((i) => {
+    const seat = (near + i) % 4, box = el('div', G.st.turn === seat && G.st.phase === 'play' ? 'on' : '');
+    box.append(el('span', '', G.names[seat]), el('b', '', shownScore(seat)));
+    if (isAway(seat)) box.classList.add('away');
+    return box;
+  }));
+}
+const isAway = (seat) => !!G.st.away?.[seat] || (G.mode === 'online' && seats() === 4 && seat !== G.seat && G.connected && !G.here[seat]);
+
+function paintStrip(s, who) {
+  const st = G.st, seat = who[0], side = R.sideOf(st, seat), points = R.kindOf(st) === 'points', c = R.colourOf(st, seat);
+  s.names.replaceChildren(...who.flatMap((w, i) => {
+    const n = el('span', who.length > 1 && R.actor(st) === w ? 'on' : '', G.names[w]);
+    if (isAway(w)) n.classList.add('away');
+    return i ? [' and ', n] : [n];
+  }));
+  s.games.textContent = st.games[side] && st.bestOf > 1 ? `${st.games[side]} ${st.games[side] === 1 ? 'game' : 'games'}` : '';
+  for (const m of s.slots) m.hidden = points;
+  if (points) {
+    if (!G.anim) s.owes.textContent = `${R.pointsLeft(st)} points on the board`;
+    s.owes.classList.add('only');
+    s.score.textContent = shownScore(side);
+    s.seat = seat;
+    return;
+  }
   // Count what has really dropped so far, so the tray fills as men fall.
   const onBoard = new Set(G.anim ? table.discs.map((d) => d.id) : st.pieces.filter((p) => p.on).map((p) => p.id));
   const mine = (G.anim ? G.anim.before : st).pieces.filter((p) => p.c === c);
   const inN = mine.filter((p) => !onBoard.has(p.id)).length;
   s.slots.forEach((m, i) => {
     if (i === 9) {
-      const covered = !G.anim && st.queen === seat, open = !G.anim && st.queen === 'cover' && st.turn === seat;
+      m.hidden = st.queen === 'none';
+      const covered = !G.anim && st.queen === side, open = !G.anim && st.queen === 'cover' && R.sideOf(st, st.turn) === side;
       m.className = `q${covered ? ' in' : ''}${open ? ' in open' : ''}`;
       m.style.backgroundImage = discUrl('q');
       return;
@@ -109,36 +144,49 @@ function paintStrip(s, seat) {
     m.style.backgroundImage = discUrl(c);
   });
   s.filled = inN; s.seat = seat;
-  const due = G.anim ? 0 : st.due[seat];
+  s.score.textContent = R.kindOf(st) === 'race' ? inN : shownScore(side);
+  const due = G.anim ? 0 : st.due[side];
   s.owes.textContent = due ? `owes ${due}` : '';
+  s.owes.classList.remove('only');
 }
-const shownScore = (seat) => (G.anim ? G.anim.before.scores[seat] : G.st.scores[seat]);
+const shownScore = (side) => (G.anim ? G.anim.before.scores[side] : G.st.scores[side]);
+
+/** Why nobody can move, when the line is down. */
+function lineDown() {
+  if (isHost() && seats() === 4) return 'Everyone else has dropped off. The game is safe and picks up when they\'re back.';
+  const them = G.names[isHost() ? 1 : 0];
+  return net.gone ? `${them} has left. Leave from the menu, or wait in case they come back.` : `The line to ${them}'s phone dropped. The game is safe and picks up when they're back.`;
+}
 
 function paintUi() {
   if (!G.st) return;
-  const near = G.nearShown, far = 1 - near;
-  paintStrip(strips.near, near);
-  paintStrip(strips.far, far);
-  const st = G.st, actor = R.actor(st);
-  for (const [s, seat, isNear] of [[strips.near, near, true], [strips.far, far, false]]) {
+  const st = G.st, near = G.nearShown, four = seats() === 4, pairs = R.isPairs(st), actor = R.actor(st);
+  const trio = four && !pairs, gone = G.anim ? null : missing();
+  strips.far.seatBox.hidden = trio; strips.far.others.hidden = !trio;
+  if (trio) paintOthers(strips.far, near);
+  else paintStrip(strips.far, pairs ? [(near + 3) % 4, (near + 1) % 4] : [1 - near]);
+  paintStrip(strips.near, pairs ? [near, (near + 2) % 4] : [near]);
+  for (const [s, seat, isNear] of [[strips.near, near, true], [strips.far, four ? null : 1 - near, false]]) {
     const placing = st.phase === 'place' && st.placing === seat && mayAct(seat);
-    s.place.hidden = !placing;
-    if (placing) {
-      s.put.disabled = !G.ghost?.ok;
-    }
+    const skip = isNear && gone !== null && isHost();
+    s.place.hidden = !placing && !skip;
+    s.put.hidden = s.forgo.hidden = !placing; s.skip.hidden = !skip;
+    if (placing) s.put.disabled = !G.ghost?.ok;
+    if (skip) s.skip.textContent = `Play on without ${G.names[gone]}`;
     let say = '';
     if (G.anim) say = s.say.textContent;
-    else if (G.mode === 'online' && !G.connected) {
-      const them = G.names[1 - G.seat];
-      if (isNear) say = net.gone ? `${them} has left. Leave from the menu, or wait in case they come back.` : `The line to ${them}'s phone dropped. The game is safe and picks up when they're back.`;
-      else say = net.gone ? 'Left the table' : 'Reconnecting';
-    }
+    else if (G.mode === 'online' && !G.connected) say = isNear ? lineDown() : four ? '' : net.gone ? 'Left the table' : 'Reconnecting';
+    else if (gone !== null && isNear) say = `${G.names[gone]}'s phone has dropped off. ${isHost() ? 'Wait for them, or play on.' : `Waiting for them, or for ${G.names[0]} to play on.`}`;
     else if (isNear || flatNow()) say = status(st, seat, G.names);
-    else if (actor === seat && st.phase === 'play') say = 'On strike';
+    else if (!four && actor === seat && st.phase === 'play') say = 'On strike';
     if (isNear && canStrike(seat) && G.strokes < 2 && say.length < 60) say = `${say} Slide the striker, pull back on the board, then let go.`.trim();
     if (s.say.textContent !== say) s.say.textContent = say;
-    s.clock.hidden = !st.clock;
+    s.clock.hidden = !st.clock || (four && !isNear);
   }
+  table.labels = four ? [1, 2, 3].map((turn) => {
+    const seat = (near + turn) % 4;
+    return { turn, text: G.names[seat], on: actor === seat, away: isAway(seat) };
+  }) : [];
   $('game').classList.toggle('flat', flatNow());
   $('farRail').hidden = !flatNow();
   makeRoom();
@@ -155,7 +203,7 @@ function buildRail(host, isNear) {
   const seat = () => (isNear ? G.nearShown : 1 - G.nearShown);
   const move = (e) => {
     const r = host.getBoundingClientRect(), px = e.clientX - (r.left + r.width / 2);
-    setStriker(seat(), (px / railScale(host)) * screenSign());
+    setStriker(seat(), (px / railScale(host)) * (isNear ? 1 : -1));      // the far rail faces the far player
   };
   host.addEventListener('pointerdown', (e) => {
     sound.wake();
@@ -179,13 +227,12 @@ function placeKnobs() {
     const seat = r.seat(), px = railScale(r.host);
     r.host.classList.toggle('idle', !canStrike(seat));
     r.groove.style.width = `${BASE_CIRCLE_X * 2 * px + 24}px`;
-    const flip = r.host === $('farRail') ? -1 : 1;   // that rail is turned to face the far player
-    r.knob.style.left = `calc(50% + ${G.strikerX[seat] * px * screenSign() * flip}px)`;
+    r.knob.style.left = `calc(50% + ${G.strikerX[seat] * px}px)`;
   }
 }
 
 function setStriker(seat, want) {
-  const x = snapStriker(G.st.pieces, seat, want);
+  const x = snapStriker(G.st.pieces, placeOf(seat), want);
   if (x === null || x === G.strikerX[seat]) return;
   if (Math.abs(x) === BASE_CIRCLE_X && Math.abs(G.strikerX[seat]) !== BASE_CIRCLE_X) sound.play('set', 60);
   G.strikerX[seat] = x;
@@ -199,7 +246,7 @@ function showStriker() {
   if (G.anim) return;
   if (!st || st.phase !== 'play' || G.tween) { table.striker = null; table.aim = null; return; }
   const seat = st.turn;
-  table.striker = { x: G.strikerX[seat], y: seatY(seat), a: 0 };
+  table.striker = { ...baseSpot(placeOf(seat), G.strikerX[seat]), a: 0 };
   const a = G.aim;
   table.aim = a && a.power > 0
     ? { ...a, hit: firstContact(st.pieces, table.striker.x, table.striker.y, a.dx, a.dy) } : null;
@@ -213,6 +260,8 @@ function showPieces() {
 const powerOf = (px) => Math.max(0, Math.min(1, (px - 12) / (table.size * 0.36)));
 const speedOf = (power) => MAX_SPEED * (0.07 + 0.93 * power * Math.sqrt(power));
 
+/** On a flat phone the far player's right is the screen's left. */
+const facing = (seat) => (seat === G.nearShown ? 1 : -1);
 const pull = { id: null };
 const board = $('board');
 board.addEventListener('pointerdown', (e) => {
@@ -226,7 +275,7 @@ board.addEventListener('pointerdown', (e) => {
     pull.kind = 'place'; pull.gx = G.ghost.x; pull.gy = G.ghost.y;
     if (Math.hypot(at.x - G.ghost.x, at.y - G.ghost.y) > 4 && Math.hypot(at.x, at.y) < 9) { moveGhost(at.x, at.y); pull.gx = at.x; pull.gy = at.y; }
   } else {
-    const d = Math.hypot(at.x - G.strikerX[seat], at.y - seatY(seat));
+    const me = baseSpot(placeOf(seat), G.strikerX[seat]), d = Math.hypot(at.x - me.x, at.y - me.y);
     pull.onStriker = d < Math.max(STRIKER_R * 1.4, 24 * table.cmPerPx);
     pull.x0 = G.strikerX[seat];
   }
@@ -240,7 +289,7 @@ board.addEventListener('pointermove', (e) => {
   if (pull.kind === 'place') { moveGhost(pull.gx + bx * table.cmPerPx, pull.gy + by * table.cmPerPx); return; }
   // Starting on the striker and moving along the line slides it; anything else aims.
   if (!pull.kind && len > 9) pull.kind = pull.onStriker && Math.abs(px) > Math.abs(py) * 2.2 ? 'slide' : 'aim';
-  if (pull.kind === 'slide') { setStriker(pull.seat, pull.x0 + bx * table.cmPerPx); return; }
+  if (pull.kind === 'slide') { setStriker(pull.seat, pull.x0 + px * facing(pull.seat) * table.cmPerPx); return; }
   if (pull.kind === 'aim') {
     const power = powerOf(len);
     G.aim = power > 0 ? { dx: -bx / len, dy: -by / len, power } : null;
@@ -264,10 +313,11 @@ const keys = { angle: 0, power: 0.5 };
 board.addEventListener('keydown', (e) => {
   const seat = activeSeat();
   if (seat === null) return;
-  const s = screenSign(), k = e.key.length === 1 ? e.key.toLowerCase() : e.key, fine = e.shiftKey ? 0.25 : 1;
+  const s = facing(seat), k = e.key.length === 1 ? e.key.toLowerCase() : e.key, fine = e.shiftKey ? 0.25 : 1;
   const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
   if (G.st.phase === 'place') {
-    if (arrows) moveGhost(G.ghost.x + arrows[0] * s * 0.4 * fine, G.ghost.y + arrows[1] * s * 0.4 * fine);
+    const c = Math.cos(-table.angle), n = Math.sin(-table.angle);
+    if (arrows) moveGhost(G.ghost.x + (arrows[0] * c - arrows[1] * n) * 0.4 * fine, G.ghost.y + (arrows[0] * n + arrows[1] * c) * 0.4 * fine);
     else if (k === 'Enter') putDown(); else return;
     e.preventDefault(); return;
   }
@@ -285,8 +335,8 @@ board.addEventListener('keydown', (e) => {
     return;
   } else return;
   e.preventDefault();
-  const up = seat === 0 ? -1 : 1;
-  G.aim = { dx: -up * Math.sin(keys.angle), dy: up * Math.cos(keys.angle), power: keys.power };
+  const ahead = fromPlace(placeOf(seat), Math.sin(keys.angle), -Math.cos(keys.angle));
+  G.aim = { dx: ahead.x, dy: ahead.y, power: keys.power };
   showStriker(); sendAim(); redraw();
 });
 
@@ -294,8 +344,8 @@ board.addEventListener('keydown', (e) => {
 
 function strike(seat, aim) {
   const v = speedOf(aim.power);
-  if (!strikerSpotLegal(G.st.pieces, seat, G.strikerX[seat])) return;
-  const shot = { x: G.strikerX[seat], y: seatY(seat), vx: aim.dx * v, vy: aim.dy * v };
+  if (!strikerSpotLegal(G.st.pieces, placeOf(seat), G.strikerX[seat])) return;
+  const shot = { ...baseSpot(placeOf(seat), G.strikerX[seat]), vx: aim.dx * v, vy: aim.dy * v };
   const after = R.applyStroke(G.st, strokeResult(runToRest(makeWorld(G.st.pieces, shot))));
   G.strokes += 1; store.set('strokes', G.strokes);
   tell({ k: 'shot', shot, st: after });
@@ -329,6 +379,7 @@ function finishStroke() {
   sound.slide(0);
   settle(after);
   drainInbox();
+  keepTable();
 }
 
 /** Show a state with nothing moving, then hand over to whoever acts next. */
@@ -338,17 +389,17 @@ function settle(st) {
   G.anim = null; G.aim = null; G.ghost = null; G.clock = null;
   save();
   const freshBoard = !st.broken && st.pieces.every((p) => p.on) && ['break', 'replay'].includes(st.log[0]?.t);
-  if (freshBoard) { G.strikerX = [0, 0]; G.turns = {}; closeSheet('result'); }
+  if (freshBoard) { G.strikerX = [0, 0, 0, 0]; G.turns = {}; closeSheet('result'); }
   if (st.phase === 'play' && old && old.phase !== 'play') closeSheet('result');
   if (st.phase === 'place') {
-    const spot = anyDueSpot(st.pieces, { x: 0, y: -seatY(st.placing) });
+    const spot = anyDueSpot(st.pieces, fromPlace(placeOf(st.placing), 0, -BASE_Y));
     G.ghost = { ...spot, ok: true, c: st.pieces[st.toPlace[0]].c };
   }
   aimTheView();
   showPieces();
   if (freshBoard && !calm.matches) rackUp();
   if (st.phase === 'play') {
-    const x = snapStriker(st.pieces, st.turn, G.strikerX[st.turn]);
+    const x = snapStriker(st.pieces, placeOf(st.turn), G.strikerX[st.turn]);
     if (x === null) {                                  // Law 142
       if (G.mode === 'local' || G.seat === st.turn) act(R.replayBoard(st));
       return;
@@ -367,14 +418,20 @@ function rackUp() {
   for (const m of G.tween.men) { m.d.x = m.fx; m.d.y = m.fy; }
 }
 
+const angleOf = (seat) => placeOf(seat) * Math.PI / 2;
 function aimTheView() {
   G.nearWas = nearSeat();
-  const target = G.nearWas * Math.PI;
+  let target = angleOf(G.nearWas);
   const jump = G.nearShown === undefined || calm.matches || G.mode === 'online';
-  if (jump) { table.angle = target; G.nearShown = G.nearWas; } else if (G.nearShown !== G.nearWas) G.viewTo = target;
+  if (jump) { table.angle = target; G.nearShown = G.nearWas; } else if (G.nearShown !== G.nearWas) {
+    if (seats() === 4) while (target - table.angle > Math.PI * 1.01) target -= Math.PI * 2;        // the short way round
+    if (seats() === 4) while (target - table.angle < -Math.PI * 1.01) target += Math.PI * 2;
+    G.viewTo = target;
+  }
   const who = G.st.phase === 'place' ? G.st.placing : G.st.turn;
-  G.lampTo = who === G.nearWas ? 1 : -1;
-  if (jump && calm.matches) table.lamp = G.lampTo;
+  const at = fromPlace((placeOf(G.nearWas) - placeOf(who) + 4) % 4, 0, 1);      // the lamp leans over them
+  G.lampTo = { x: -at.x || 0, y: at.y };
+  if (jump && calm.matches) { table.lamp = G.lampTo.y; table.lampX = G.lampTo.x; }
 }
 
 function moveGhost(x, y) {
@@ -413,7 +470,7 @@ function frame(now) {
       if (p < 1) left = true;
       else if (!m.done) { m.done = true; sound.play('disc', 40); }
     }
-    if (!left) { G.tween = null; showPieces(); showStriker(); paintUi(); drainInbox(); }
+    if (!left) { G.tween = null; showPieces(); showStriker(); paintUi(); drainInbox(); keepTable(); }
     busy = true;
   } else if (G.anim) {
     busy = true;
@@ -458,12 +515,12 @@ function frame(now) {
     const e = G.turnT < 0.5 ? 4 * G.turnT ** 3 : 1 - (-2 * G.turnT + 2) ** 3 / 2;
     table.angle = G.turnFrom + (G.viewTo - G.turnFrom) * e;
     if (G.turnT > 0.5 && G.nearShown !== G.nearWas) { G.nearShown = G.nearWas; strips.near.filled = strips.far.filled = -1; paintUi(); }
-    if (G.turnT >= 1 || Math.abs(d) < 1e-4) { table.angle = G.viewTo; G.viewTo = G.turnFrom = undefined; paintUi(); }
+    if (G.turnT >= 1 || Math.abs(d) < 1e-4) { table.angle = angleOf(G.nearWas); G.viewTo = G.turnFrom = undefined; paintUi(); }
     busy = true;
   }
   if (G.lampTo !== undefined && !G.anim) {
-    const d = G.lampTo - table.lamp;
-    if (Math.abs(d) > 0.004) { table.lamp += d * Math.min(1, dt * 5); busy = true; } else table.lamp = G.lampTo;
+    const dx = G.lampTo.x - table.lampX, dy = G.lampTo.y - table.lamp, e = Math.min(1, dt * 5);
+    if (Math.abs(dx) + Math.abs(dy) > 0.004) { table.lampX += dx * e; table.lamp += dy * e; busy = true; } else { table.lampX = G.lampTo.x; table.lamp = G.lampTo.y; }
   }
   table.draw();
   if (busy) raf = requestAnimationFrame(frame); else lastT = 0;
@@ -485,12 +542,13 @@ setInterval(() => {
   const st = G.st;
   if (!st?.clock || document.body.dataset.screen !== 'game') return;
   const running = st.phase === 'play' && !G.anim && !G.tween && G.viewTo === undefined
-    && (G.mode === 'local' || G.connected) && !document.querySelector('dialog[open]');
+    && (G.mode === 'local' || G.connected) && missing() === null && !document.querySelector('dialog[open]');
   if (running) {
     G.clock = (G.clock ?? R.CLOCK_SECONDS * 1000) - Math.min(dt, 500);
     if (G.clock <= 0 && canStrike(st.turn)) { pull.id = null; act(R.applyTimeout(st)); return; }
   }
-  for (const [s, seat] of [[strips.near, G.nearShown], [strips.far, 1 - G.nearShown]]) {
+  const four = seats() === 4;                    // with four, the near strip shows whoever's clock is running
+  for (const [s, seat] of [[strips.near, four ? st.turn : G.nearShown], [strips.far, 1 - G.nearShown]]) {
     const share = st.turn === seat && st.phase === 'play' ? Math.max(0, (G.clock ?? R.CLOCK_SECONDS * 1000) / (R.CLOCK_SECONDS * 1000)) : 0;
     s.bar.style.transform = `scaleX(${share})`;
   }
@@ -512,12 +570,15 @@ function showResult() {
   const { title, why } = boardResult(st, G.mode === 'online' ? G.seat : null, G.names);
   $('resultTitle').textContent = title;
   $('resultWhy').textContent = why;
-  const order = [G.nearShown, 1 - G.nearShown];
-  $('tally').replaceChildren(...order.map((seat) => {
-    const d = el('div', st.scores[seat] > st.scores[1 - seat] ? 'lead' : '');
-    const gain = st.end?.winner === seat && st.end.points ? `${st.end.points} from this board` : '';
-    const games = st.bestOf > 1 ? `${st.games[seat]} of 2 games` : '';
-    d.append(el('span', '', G.names[seat]), el('b', '', st.scores[seat]), el('small', '', [gain, games].filter(Boolean).join(', ') || '\u00a0'));
+  const kind = R.kindOf(st), sides = st.scores.map((_, i) => i), mine = R.sideOf(st, G.nearShown);
+  const total = (side) => (kind === 'race' ? (st.bestOf > 1 ? st.games[side] : 9 - R.left(st, side)) : st.scores[side]);
+  const best = Math.max(...sides.map(total));
+  if (kind === 'points') sides.sort((a, b) => total(b) - total(a) || (a === mine ? -1 : 0)); else sides.sort((a) => (a === mine ? -1 : 1));
+  $('tally').replaceChildren(...sides.map((side) => {
+    const d = el('div', total(side) === best && (kind === 'points' || total(1 - side) < best) ? 'lead' : '');
+    const gain = kind === 'classic' && st.end?.winner === side && st.end.points ? `${st.end.points} from this board` : '';
+    const games = st.bestOf > 1 ? (kind === 'race' ? 'of 2 games' : `${st.games[side]} of 2 games`) : '';
+    d.append(el('span', '', sideName(st, side, G.names)), el('b', '', total(side)), el('small', '', [gain, games, kind === 'race' && !games ? 'coins' : ''].filter(Boolean).join(', ') || '\u00a0'));
     return d;
   }));
   $('nextBtn').textContent = { boardEnd: 'Next board', gameEnd: 'Next game', matchEnd: 'Play again' }[st.phase];
@@ -526,16 +587,17 @@ function showResult() {
 }
 $('result').addEventListener('cancel', (e) => e.preventDefault());
 $('nextBtn').addEventListener('click', () => {
-  if (G.mode === 'online' && !G.connected) { toast(`${G.names[1 - G.seat]} isn't at the table right now`); return; }
+  if (G.mode === 'online' && !G.connected) { toast(seats() === 4 ? 'Nobody else is at the table right now' : `${G.names[1 - G.seat]} isn't at the table right now`); return; }
   closeSheet('result');
-  act(R.next(G.st, Math.random() < 0.5 ? 0 : 1));
+  act(R.next(G.st, Math.floor(Math.random() * seats())));
 });
 $('resultLeave').addEventListener('click', () => leave());
 
 $('menuBtn').addEventListener('click', () => {
   const b = $('concedeBtn');
   b.dataset.sure = ''; b.textContent = 'Concede this game';
-  b.hidden = !G.st || ['gameEnd', 'matchEnd'].includes(G.st.phase) || (G.mode === 'online' && !G.connected);
+  const free = G.st && R.kindOf(G.st) === 'points' && seats() === 4;           // then you simply leave
+  b.hidden = !G.st || free || ['gameEnd', 'matchEnd'].includes(G.st.phase) || (G.mode === 'online' && !G.connected);
   $('soundBtn').textContent = sound.soundOn() ? 'Turn sound off' : 'Turn sound on';
   openSheet('menu');
 });
@@ -580,10 +642,10 @@ function makeRoom() {
   if (!upright.matches) { game.style.removeProperty('--side'); return; }
   const tall = (id) => {
     const css = getComputedStyle($(id));
-    return $(id).firstElementChild.offsetHeight + parseFloat(css.paddingTop) + parseFloat(css.paddingBottom);
+    return [...$(id).children].find((c) => !c.hidden).offsetHeight + parseFloat(css.paddingTop) + parseFloat(css.paddingBottom);
   };
   const need = Math.ceil(tall('far') + tall('near') + $('nearRail').offsetHeight + $('farRail').offsetHeight);
-  const key = `${game.clientWidth}x${game.clientHeight}${G.flat}`;
+  const key = `${game.clientWidth}x${game.clientHeight}${G.flat}${G.opts.kind}${G.opts.n}`;
   kept[key] = Math.max(kept[key] || 0, need);
   game.style.setProperty('--side', `${Math.max(140, Math.min(game.clientWidth - 8, game.clientHeight - kept[key]))}px`);
 }
@@ -611,16 +673,16 @@ async function keepAwake() {
 }
 
 function save() {
-  if (G.mode === 'local') store.set('local', { st: G.st, names: G.names, flat: G.flat });
+  if (G.mode === 'local') store.set('local', { st: G.st, names: G.names, flat: G.flat, opts: G.opts });
   else if (G.mode === 'online') saveTable();
 }
 
 function enterGame(st) {
   G.nearShown = undefined; G.viewTo = G.turnFrom = undefined; G.tween = G.anim = null; G.turns = {};
-  G.strikerX = [0, 0];
+  G.strikerX = [0, 0, 0, 0];
   strips.near.filled = strips.far.filled = -1;
   table.falls = []; table.dust = []; table.ghost = null;
-  table.lamp = 0;
+  table.lamp = table.lampX = 0;
   $('game').classList.toggle('flat', flatNow());
   $('farRail').hidden = !flatNow();
   show('game');
@@ -642,8 +704,8 @@ function goHome(bye = false) {
   if (link) {                                          // let a goodbye get out first
     net.closing = new Promise((done) => setTimeout(done, bye ? 400 : 0)).then(() => link.stop());
   }
-  net.link = null; net.peer = null; net.inbox = []; net.release?.(); net.release = null;
-  G.mode = null; G.st = null; G.anim = G.tween = G.ghost = G.aim = null; G.connected = false;
+  net.link = null; net.peer = null; net.guests = []; net.inbox = []; net.release?.(); net.release = null;
+  G.mode = null; G.st = null; G.anim = G.tween = G.ghost = G.aim = null; G.connected = false; G.here = [];
   sound.slide(0);
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   show('home');
@@ -655,30 +717,71 @@ function offerResume() {
   const online = t && Date.now() - t.at < 864e5 && t.st && t.st.phase !== 'matchEnd' ? t : null;
   const local = l && l.st && l.st.phase !== 'matchEnd' && validState(l.st) ? l : null;
   b.hidden = !online && !local;
-  if (online) { b.textContent = `Back to your game with ${online.names[1 - online.seat] || 'your friend'}`; b.onclick = () => openTable(online.code); }
+  if (online) { b.textContent = (online.st.n === 4) ? 'Back to your table of four' : `Back to your game with ${online.names[1 - online.seat] || 'your friend'}`; b.onclick = () => openTable(online.code); }
   else if (local) {
-    b.textContent = `Back to ${local.names[0]} and ${local.names[1]}`;
-    b.onclick = () => { Object.assign(G, { mode: 'local', names: local.names, flat: local.flat }); history.pushState(null, '', '#table'); enterGame(local.st); };
+    b.textContent = local.st.n === 4 ? 'Back to your game of four' : `Back to ${local.names[0]} and ${local.names[1]}`;
+    b.onclick = () => { Object.assign(G, { mode: 'local', names: local.names, flat: local.flat, opts: local.opts || G.opts }); history.pushState(null, '', '#table'); enterGame(local.st); };
   }
   $('goOnline').classList.toggle('main', b.hidden);
 }
 
 /* ---------- setting up ---------- */
 
+const KINDS = {
+  classic: {
+    says: { 2: 'The full game. Clear your colour, cover the queen, first to 25 points.', 4: 'The full game in pairs. Partners sit opposite and share a colour.' },
+    lengths: { board: 'One board', game: 'One game to 25', three: 'Best of three' }, usual: 'game',
+  },
+  points: {
+    says: { 2: 'Any coin counts: black 10, white 20, the queen 50. Most points wins.', 4: 'Everyone for themselves. Any coin counts: black 10, white 20, the queen 50.' },
+    lengths: { board: 'One board', boards: 'Three boards' }, usual: 'board',
+  },
+  race: {
+    says: { 2: 'No queen. First to clear their nine coins wins.', 4: 'No queen, in pairs. First pair to clear their nine coins wins.' },
+    lengths: { board: 'One board', three: 'Best of three' }, usual: 'board',
+  },
+};
+const optsFrom = (kind, n, length, clock) => ({
+  kind, n, clock, short: kind === 'classic' && length === 'board', bestOf: length === 'three' ? 3 : 1, boards: length === 'boards' ? 3 : 1,
+});
+const anySeat = () => Math.floor(Math.random() * G.opts.n);
+const gameName = () => `${{ classic: 'Classic', points: 'Points', race: 'Race' }[G.opts.kind] || 'Classic'} game for ${G.opts.n === 4 ? 'four' : 'two'}`;
+
 let setupFor = 'local';
+/** Show only the choices that fit the game being set up. */
+function dressSetup() {
+  const f = new FormData($('setupForm')), n = Number(f.get('players')), kind = f.get('kind'), K = KINDS[kind];
+  const local = setupFor === 'local', guest = setupFor === 'guest', pairs = n === 4 && kind !== 'points';
+  $('gameOptions').hidden = $('matchOptions').hidden = guest;
+  $('kindSays').textContent = K.says[n];
+  for (const input of document.querySelectorAll('[name=length]')) {
+    const label = K.lengths[input.value];
+    input.parentElement.hidden = !label;
+    if (label) input.nextElementSibling.textContent = label;
+  }
+  if (dressSetup.kind !== kind) for (const i of document.querySelectorAll('[name=length]')) i.checked = i.value === K.usual;
+  dressSetup.kind = kind;
+  const labels = !local ? ['Your name'] : n === 2 ? ['First player', 'Second player']
+    : ['Player 1', 'Player 2', pairs ? 'Player 3, with player 1' : 'Player 3', pairs ? 'Player 4, with player 2' : 'Player 4'];
+  for (let i = 0; i < 4; i++) {
+    $(`name${i}Field`).hidden = !labels[i];
+    $(`name${i}Label`).textContent = labels[i] || '';
+  }
+  $('names').classList.toggle('four', local && n === 4);
+  $('seatingField').hidden = !local || n === 4;
+}
+$('setupForm').addEventListener('change', dressSetup);
+
 function openSetup(kind) {
   setupFor = kind;
   const online = kind !== 'local';
-  $('setupTitle').textContent = kind === 'host' ? 'Set the table' : kind === 'guest' ? 'You\'re invited' : 'Two at one phone';
-  $('name0Label').textContent = online ? 'Your name' : 'First player';
-  $('name1Field').hidden = online;
-  $('seatingField').hidden = online;
-  $('matchOptions').hidden = kind === 'guest';
+  $('setupTitle').textContent = kind === 'host' ? 'Set the table' : kind === 'guest' ? 'You\'re invited' : 'Play on this phone';
   $('setupGo').textContent = kind === 'host' ? 'Get the link' : kind === 'guest' ? 'Join the game' : 'Start playing';
   const saved = store.get('names') || {};
-  $('name0').value = (online ? saved.me : saved.one) || '';
-  $('name1').value = saved.two || '';
+  [online ? saved.me : saved.one, saved.two, saved.three, saved.four].forEach((v, i) => { $(`name${i}`).value = v || ''; });
+  dressSetup();
   openSheet('setup');
+  $('setup').scrollTop = 0;
 }
 $('goOnline').addEventListener('click', () => { sound.wake(); openSetup('host'); });
 $('goLocal').addEventListener('click', () => { sound.wake(); openSetup('local'); });
@@ -686,17 +789,20 @@ $('setupForm').addEventListener('submit', (e) => {
   if (e.submitter?.value === 'cancel') { if (setupFor === 'guest') goHome(); return; }
   sound.wake();
   const f = new FormData($('setupForm'));
-  G.opts = { bestOf: Number(f.get('bestOf')) || 1, clock: !!f.get('clock') };
-  const a = cleanName($('name0').value), b = cleanName($('name1').value);
+  const given = [0, 1, 2, 3].map((i) => cleanName($(`name${i}`).value));
   const saved = store.get('names') || {};
+  if (setupFor !== 'guest') G.opts = optsFrom(f.get('kind'), Number(f.get('players')), f.get('length'), !!f.get('clock'));
   if (setupFor === 'local') {
-    store.set('names', { ...saved, one: a, two: b });
-    G.mode = 'local'; G.names = [a || 'Player one', b || 'Player two']; G.flat = f.get('seating') === 'flat';
+    const [one, two, three, four] = given;
+    store.set('names', G.opts.n === 4 ? { ...saved, one, two, three, four } : { ...saved, one, two });
+    const usual = G.opts.n === 4 ? ['Player 1', 'Player 2', 'Player 3', 'Player 4'] : ['Player one', 'Player two'];
+    G.mode = 'local'; G.names = usual.map((u, i) => given[i] || u);
+    G.flat = G.opts.n === 2 && f.get('seating') === 'flat';
     history.pushState(null, '', '#table');
-    enterGame(R.newMatch({ first: Math.random() < 0.5 ? 0 : 1, ...G.opts }));
+    enterGame(R.newMatch({ first: anySeat(), ...G.opts }));
   } else {
-    store.set('names', { ...saved, me: a });
-    if (setupFor === 'host') hostTable(a || 'Player one'); else joinTable(a || 'Player two');
+    store.set('names', { ...saved, me: given[0] });
+    if (setupFor === 'host') hostTable(given[0]); else joinTable(given[0]);
   }
 });
 $('setup').addEventListener('cancel', () => { if (setupFor === 'guest') goHome(); });
@@ -705,10 +811,15 @@ $('setup').addEventListener('cancel', () => { if (setupFor === 'guest') goHome()
 
 const linkFor = (code) => `${location.origin}${location.pathname}#play=${code}`;
 const codeInUrl = () => /^#play=([a-z0-9]{8,24})$/.exec(location.hash)?.[1] || null;
+/** What a player is called until they say. */
+const unnamed = (seat) => (G.opts.n === 4 ? `Player ${seat + 1}` : seat === 0 ? 'Player one' : 'Player two');
 
 function saveTable() {
   if (!net.code) return;
-  const rec = { code: net.code, seat: G.seat, id: net.id, peerKey: net.peerKey, names: G.names, opts: G.opts, st: G.st, at: Date.now() };
+  const rec = {
+    code: net.code, seat: G.seat, id: net.id, peerKey: net.peerKey, names: G.names, opts: G.opts, st: G.st, at: Date.now(),
+    guests: net.guests.map(({ seat, id, name }) => ({ seat, id, name })), said: net.said,
+  };
   store.set('table', rec, sessionStorage);
   store.set('table', rec);
 }
@@ -734,8 +845,10 @@ async function openTable(code) {
   let rec = store.get('table', sessionStorage);
   if (rec?.code !== code) rec = store.get('table');
   if (rec?.code === code && (!rec.st || validState(rec.st)) && await claimSeat(code, rec.id)) {
-    Object.assign(net, { code, id: rec.id, peerKey: rec.peerKey });
-    Object.assign(G, { mode: 'online', seat: rec.seat, names: rec.names, opts: rec.opts, flat: false });
+    // Tables saved before four could play kept their one guest differently.
+    const guests = rec.guests || (rec.seat === 0 && rec.peerKey ? [{ seat: 1, id: rec.peerKey, name: rec.names[1] }] : []);
+    Object.assign(net, { code, id: rec.id, peerKey: rec.peerKey, said: rec.said || '', guests: guests.map((g) => ({ ...g, peer: null, gone: false })) });
+    Object.assign(G, { mode: 'online', seat: rec.seat, names: rec.names, opts: { kind: 'classic', n: 2, ...rec.opts }, flat: false, st: null });
     if (location.hash !== `#play=${code}`) history.pushState(null, '', `#play=${code}`);
     startLink();
     if (rec.st) { enterGame(rec.st); } else showLobby();
@@ -746,88 +859,180 @@ async function openTable(code) {
 }
 
 async function hostTable(name) {
-  Object.assign(net, { code: newCode(), id: newCode(), peerKey: null });
-  Object.assign(G, { mode: 'online', seat: 0, names: [name, 'Your friend'], flat: false, st: null });
+  Object.assign(net, { code: newCode(), id: newCode(), peerKey: null, guests: [], said: name });
+  Object.assign(G, { mode: 'online', seat: 0, flat: false, st: null });
+  nameSeats();
   await claimSeat(net.code, net.id);
   history.pushState(null, '', `#play=${net.code}`);
   saveTable(); startLink(); showLobby();
 }
 
 async function joinTable(name) {
-  Object.assign(net, { id: newCode(), peerKey: null });
-  Object.assign(G, { mode: 'online', seat: 1, names: ['Your friend', name], flat: false, st: null });
+  Object.assign(net, { id: newCode(), peerKey: null, guests: [], said: name });
+  // The host says which seat, and what the game is.
+  Object.assign(G, { mode: 'online', seat: 1, names: ['Your friend', name || 'Player two'], flat: false, st: null, opts: { kind: 'classic', n: 2, bestOf: 1, clock: false } });
   await claimSeat(net.code, net.id);
   startLink(); showLobby();
 }
 
 async function startLink() {
   const code = net.code;
-  net.peer = null; net.gone = false; net.inbox = []; net.trouble = null; net.since = Date.now(); G.connected = false;
+  net.peer = null; net.gone = false; net.inbox = []; net.trouble = null; net.since = Date.now(); G.connected = false; G.here = [];
   if (net.link) { net.closing = net.link.stop(); net.link = null; }
   await net.closing;
   if (net.code !== code || G.mode !== 'online' || net.link) return;   // they moved on meanwhile
   net.link = new Link(code, {
-    onUp: (peer) => { if (G.seat === 1) net.link.send(hello(), peer); },   // the host answers, once sure
-    onDown: (peer) => { if (peer === net.peer) { net.peer = null; setConnected(false); } },
+    onUp: (peer) => { if (!isHost()) net.link.send({ k: 'hello', id: net.id, seat: G.seat, name: net.said, st: G.st || null }, peer); },
+    onDown: (peer) => {
+      if (isHost()) {
+        const g = net.guests.find((x) => x.peer === peer);
+        if (g) { g.peer = null; tellTable(); }
+      } else if (peer === net.peer) { net.peer = null; setConnected(false); }
+    },
     onMsg: receive,
     onTrouble: (kind) => { net.trouble = kind; lobbyWords(); },
   });
 }
 
-const hello = () => ({ k: 'hello', id: net.id, seat: G.seat, name: G.names[G.seat], st: G.st || null });
-const tell = (msg) => { if (G.mode === 'online' && net.peer) net.link.send(msg, net.peer); };
+/** Send to the host, or as the host to every guest. */
+const tell = (msg, but = null) => {
+  if (G.mode !== 'online' || !net.link) return;
+  const to = isHost() ? net.guests.filter((g) => g.peer && g.peer !== but).map((g) => g.peer) : net.peer;
+  if (to?.length) net.link.send(msg, to);
+};
 
 let aimSent = 0, aimLater = 0;
 function sendAim(now = false) {
-  if (G.mode !== 'online' || !net.peer) return;
+  if (G.mode !== 'online' || !G.connected) return;
   const wait = 50 - (performance.now() - aimSent);
   clearTimeout(aimLater);
   if (wait > 0 && !now) { aimLater = setTimeout(() => sendAim(true), wait); return; }
   aimSent = performance.now();
-  tell({ k: 'aim', seq: G.st.seq, x: G.strikerX[G.seat], a: G.aim, g: G.ghost ? [G.ghost.x, G.ghost.y] : null });
+  tell({ k: 'aim', s: G.seat, seq: G.st.seq, x: G.strikerX[G.seat], a: G.aim, g: G.ghost ? [G.ghost.x, G.ghost.y] : null });
 }
+
+/** The newest state heard of, which the screen may still be catching up to. */
+const newest = () => net.inbox.at(-1)?.st || G.st;
+const sameGame = (st) => R.seatsOf(st) === G.opts.n && R.kindOf(st) === G.opts.kind;
 
 function receive(m, peer) {
-  if (m.k === 'hello') { greet(m, peer); return; }
-  if (peer !== net.peer) {
-    if (m.k === 'full' && G.seat === 1 && !net.peer) { net.trouble = 'full'; lobbyWords(); }
-    return;
+  if (isHost()) {
+    if (m.k === 'hello') { seatGuest(m, peer); return; }
+    const g = net.guests.find((x) => x.peer === peer);
+    if (!g) return;
+    if (m.k === 'bye') { g.gone = true; g.peer = null; tellTable(); return; }
+    if (m.k === 'aim') { if (m.s === g.seat) { tell(m, peer); watchAim(m); } return; }
+    if (!takeMove(m)) return;
+    const now = newest();
+    if (m.k === 'shot' && now?.phase === 'play' && now.turn === g.seat && m.st.seq === now.seq && ['away', 'back'].includes(now.log[0]?.t)) {
+      // They struck just as someone came or went. Nothing on the board moved, so the stroke still counts.
+      m = { k: 'shot', shot: m.shot, st: R.applyStroke(now, strokeResult(runToRest(makeWorld(now.pieces, m.shot)))) };
+      tell(m); net.inbox.push(m); drainInbox();
+      return;
+    }
+    if (!now || m.st.seq <= now.seq) return;             // the host settles ties: its own move stands
+    if (m.k === 'shot' && m.st.seq === now.seq + 1 && (now.phase !== 'play' || now.turn !== g.seat)) return;
+    tell(m, peer);
+  } else {
+    if (m.k === 'table') { takeTable(m, peer); return; }
+    if (peer !== net.peer) { if (m.k === 'full' && !net.peer) { net.trouble = 'full'; lobbyWords(); } return; }
+    if (m.k === 'bye') { net.gone = true; setConnected(false); return; }
+    if (m.k === 'aim') { watchAim(m); return; }
+    if (!takeMove(m)) return;
   }
-  if (m.k === 'bye') { net.gone = true; setConnected(false); return; }
-  if (m.k === 'aim') { watchAim(m); return; }
-  if (m.k === 'shot' || m.k === 'act') {
-    if (!validState(m.st) || (m.k === 'shot' && !validShot(m.shot))) return;
-    net.inbox.push(m);
-    drainInbox();
+  net.inbox.push(m);
+  drainInbox();
+}
+const takeMove = (m) => (m.k === 'act' || (m.k === 'shot' && validShot(m.shot))) && validState(m.st) && sameGame(m.st);
+
+/** Host: a guest says hello. Known faces get their own seat back; a new one gets an empty seat, or
+ *  one whose player has dropped off. Anyone else with the link never sees the game. */
+function seatGuest(m, peer) {
+  if (typeof m.id !== 'string' || m.id.length > 40 || (m.st && !(validState(m.st) && sameGame(m.st)))) return;
+  let g = net.guests.find((x) => x.id === m.id);
+  if (!g) {
+    let seat = 1;
+    while (seat < G.opts.n && net.guests.some((x) => x.seat === seat)) seat++;
+    if (seat === G.opts.n) {
+      const left = net.guests.filter((x) => !x.peer).sort((a, b) => Number(b.gone) - Number(a.gone))[0];
+      if (!left) { net.link.send({ k: 'full' }, peer); return; }
+      seat = left.seat;
+      net.guests = net.guests.filter((x) => x !== left);
+    }
+    g = { id: m.id, seat };
+    net.guests.push(g);
+  }
+  Object.assign(g, { peer, gone: false, name: cleanName(m.name) });
+  net.trouble = null;
+  // Whoever is behind catches up: usually the guest, now and then the host.
+  const now = newest();
+  if (m.st && (!now || m.st.seq > now.seq)) { net.inbox.push({ k: 'act', st: m.st }); tell({ k: 'act', st: m.st }, peer); }
+  nameSeats();
+  if (!G.st && !net.inbox.length && G.opts.n === 2) enterGame(R.newMatch({ first: anySeat(), ...G.opts }));
+  tellTable();
+  drainInbox();
+}
+
+/** Host: what everyone is called. Two of the same name get numbers. */
+function nameSeats() {
+  const names = [];
+  for (let seat = 0; seat < G.opts.n; seat++) {
+    const g = net.guests.find((x) => x.seat === seat);
+    const base = (seat === 0 ? net.said : g?.name) || (seat && !g && !G.st && G.opts.n === 2 ? 'Your friend' : unnamed(seat));
+    let name = base;
+    for (let i = 2; names.includes(name); i++) name = `${base} ${i}`;
+    names.push(name);
+  }
+  G.names = names;
+}
+
+/** Host: tell each guest who is at the table, and where the game has got to. */
+function tellTable() {
+  if (!isHost() || G.mode !== 'online') return;
+  G.here = Array.from({ length: G.opts.n }, (_, s) => s === 0 || net.guests.some((g) => g.seat === s && !!g.peer));
+  const taken = Array.from({ length: G.opts.n }, (_, s) => s === 0 || net.guests.some((g) => g.seat === s));
+  for (const g of net.guests) {
+    if (g.peer) net.link.send({ k: 'table', id: net.id, seat: g.seat, names: G.names, here: G.here, taken, opts: G.opts, st: newest() || null }, g.peer);
+  }
+  net.taken = taken;
+  if (G.opts.n === 2) net.gone = !!net.guests[0]?.gone;
+  saveTable();
+  setConnected(net.guests.some((g) => g.peer));
+  keepTable();
+}
+
+/** Host, between strokes: leave out players who have left, and bring back those who return. */
+function keepTable() {
+  if (G.mode !== 'online' || !isHost() || !G.st?.away || G.anim || G.tween || net.inbox.length || G.st.phase === 'matchEnd') return;
+  for (const g of net.guests) {
+    const st = g.peer && G.st.away[g.seat] ? R.comeBack(G.st, g.seat) : g.gone && !G.st.away[g.seat] ? R.leaveOut(G.st, g.seat) : null;
+    if (st) { act(st); return keepTable(); }
   }
 }
 
-/** Two phones meet. The guest speaks first; the host answers only the player whose seat it is,
- *  so a third person opening the link never sees the game. Then whoever is behind catches up. */
-function greet(m, peer) {
-  if (typeof m.id !== 'string' || m.id.length > 40 || (m.st && !validState(m.st))) return;
-  if (m.seat !== 1 - G.seat) return;                    // two guests, waiting for the host
-  if (net.peer && net.peer !== peer && net.peerKey !== m.id) {
-    if (G.seat === 0) net.link.send({ k: 'full' }, peer);
-    return;
-  }
+/** Guest: the host says who sits where. */
+function takeTable(m, peer) {
+  if (net.peer && net.peer !== peer && net.peerKey !== m.id) return;
+  const n = m.opts?.n, ok = [2, 4].includes(n) && ['classic', 'points', 'race'].includes(m.opts.kind)
+    && Number.isInteger(m.seat) && m.seat > 0 && m.seat < n && typeof m.id === 'string'
+    && [m.names, m.here, m.taken].every((a) => Array.isArray(a) && a.length === n);
+  if (!ok) return;
+  const { kind, short, bestOf, boards, clock } = m.opts;
   net.peer = peer; net.peerKey = m.id; net.gone = false; net.trouble = null;
-  G.names = [...G.names];
-  G.names[1 - G.seat] = cleanName(m.name) || 'Your friend';
-  if (G.names[0] === G.names[1]) G.names[1 - G.seat] += ' 2';
-  const theirs = m.st, onTable = document.body.dataset.screen === 'game';
+  net.taken = m.taken.map(Boolean);
+  const moved = G.st && G.seat !== m.seat;
+  Object.assign(G, { seat: m.seat, opts: { kind, n, short: !!short, bestOf: bestOf === 3 ? 3 : 1, boards: boards === 3 ? 3 : 1, clock: !!clock }, here: m.here.map(Boolean) });
+  G.names = m.names.map((v, i) => cleanName(v) || unnamed(i));
+  const now = newest();
   G.connected = true;
-  if (theirs && (!G.st || theirs.seq > G.st.seq)) {
-    if (onTable && G.st) { if (G.anim) finishStroke(); settle(theirs); } else enterGame(theirs);
-  } else if (G.st) {
-    if (!onTable) enterGame(G.st);
-    if (G.seat === 1 && theirs?.seq !== G.st.seq) tell({ k: 'act', st: G.st });
-  } else if (G.seat === 0) {
-    enterGame(R.newMatch({ first: Math.random() < 0.5 ? 0 : 1, ...G.opts }));
+  if (m.st && validState(m.st) && sameGame(m.st)) {
+    if (!now || moved) enterGame(m.st);
+    else if (document.body.dataset.screen !== 'game') enterGame(m.st.seq >= now.seq ? m.st : now);
+    else if (m.st.seq > now.seq) net.inbox.push({ k: 'act', st: m.st });
   }
-  if (G.seat === 0) net.link.send(hello(), peer);
   saveTable();
   setConnected(true);
+  drainInbox();
 }
 
 function setConnected(v) {
@@ -835,14 +1040,14 @@ function setConnected(v) {
   G.connected = v;
   if (!v) { pull.id = null; G.aim = null; }
   if (G.st && !G.anim && (v !== was || !v)) { showStriker(); redraw(); }
-  paintUi();
+  paintUi(); redraw();
   lobbyWords();
 }
 
-/** Show the opponent sliding and aiming, as they do it. */
+/** Show whoever is on strike sliding and aiming, as they do it. */
 function watchAim(m) {
-  const st = G.st, seat = 1 - G.seat;
-  if (!st || G.anim || G.tween || m.seq !== st.seq || R.actor(st) !== seat) return;
+  const st = G.st, seat = m.s;
+  if (!st || seat === G.seat || G.anim || G.tween || m.seq !== st.seq || R.actor(st) !== seat) return;
   const ok = (v, lim) => typeof v === 'number' && Math.abs(v) <= lim;
   if (st.phase === 'place') {
     if (Array.isArray(m.g) && ok(m.g[0], 9) && ok(m.g[1], 9)) { table.ghost = { ...G.ghost, x: m.g[0], y: m.g[1], ok: true }; redraw(); }
@@ -857,11 +1062,14 @@ function watchAim(m) {
 function drainInbox() {
   while (net.inbox.length && !G.anim && !G.tween) {
     const m = net.inbox.shift(), mine = G.st;
-    if (!mine) { enterGame(m.st); setConnected(true); continue; }
-    // The host settles the rare tie, when both sides moved at the same moment.
-    if (m.st.seq < mine.seq || (m.st.seq === mine.seq && G.seat === 0)) continue;
+    if (!mine) { enterGame(m.st); setConnected(G.connected); continue; }
+    // The host settles the rare tie, when two people moved at the same moment.
+    if (m.st.seq < mine.seq) continue;
+    if (m.st.seq === mine.seq && (isHost() || JSON.stringify(m.st) === JSON.stringify(mine))) continue;
     if (m.k === 'shot' && m.st.seq === mine.seq + 1 && mine.phase === 'play') {
-      G.strikerX[1 - G.seat] = m.shot.x;
+      // Leave their striker where they had it: board to base line, the inverse of baseSpot.
+      const back = fromPlace((4 - placeOf(mine.turn)) % 4, m.shot.x, m.shot.y);
+      G.strikerX[mine.turn] = back.x;
       showStroke(m.shot, m.st);
     } else settle(m.st);
   }
@@ -870,28 +1078,64 @@ function drainInbox() {
 function showLobby() { show('lobby'); lobbyWords(); }
 function lobbyWords() {
   if (document.body.dataset.screen !== 'lobby') return;
-  const host = G.seat === 0;
-  $('lobbyTitle').textContent = host ? 'Send your friend this link' : 'Taking your seat';
-  $('lobbyText').textContent = host ? 'The game starts on both phones as soon as they open it and join.' : 'Finding your friend\'s phone.';
-  $('lobbyLink').hidden = !host;
+  const host = isHost(), four = G.opts.n === 4, seated = host || G.connected;
+  const inn = four ? G.here.filter(Boolean).length || 1 : 0;
+  const ready = host && four && inn === 4;
+  $('lobbyWords').classList.toggle('table4', four && seated);
+  $('lobbyTitle').textContent = host ? (ready ? 'Everyone is here' : four ? 'Send your friends this link' : 'Send your friend this link') : seated && four ? 'You\'re at the table' : 'Taking your seat';
+  $('lobbyText').textContent = four && seated ? `${gameName()}. ${ready ? '' : host ? 'The same link works for all three.' : `${G.names[0]} starts when everyone is here.`}`.trim()
+    : host ? 'The game starts on both phones as soon as they open it and join.' : 'Finding your friend\'s phone.';
+  $('lobbyLink').hidden = !host || ready;
   if (host) $('shareUrl').textContent = linkFor(net.code);
+  $('lobbySeats').hidden = !(four && seated);
+  if (four && seated) {
+    const pairs = G.opts.kind !== 'points';
+    const seat = (i) => {
+      const there = i === 0 && host ? true : !!G.here[i], taken = i === 0 || net.taken?.[i];
+      const li = el('li', there ? 'in' : '');
+      li.append(el('b', '', taken ? `${G.names[i]}${i === G.seat ? ' (you)' : ''}` : 'Empty seat'), el('small', '', there ? 'here' : taken ? 'dropped off' : ''));
+      return li;
+    };
+    const order = pairs ? [[0, 2], [1, 3]] : [[0, 1, 2, 3]];
+    $('lobbySeats').replaceChildren(...order.map((group, i) => {
+      const box = el('div'), ul = el('ul');
+      if (pairs) box.append(el('h3', '', i ? 'Second pair' : 'First pair'));
+      ul.append(...group.map(seat)); box.append(ul);
+      return box;
+    }));
+  }
+  $('lobbyStart').hidden = !(host && four && inn >= 3);
+  $('lobbyStart').textContent = inn === 4 ? 'Start the game' : 'Start with three';
+  $('lobbySwap').hidden = !(host && four && inn >= 3 && G.opts.kind !== 'points');
   const waited = Date.now() - (net.since || 0);
   let w = host ? 'Waiting for your friend. You can switch apps to send the link, then come back here.' : 'This usually takes a few seconds.';
-  if (net.trouble === 'full') w = 'Two people are already playing at this table. Ask your friend for a new link.';
+  if (four && host) w = inn === 4 ? '' : inn === 3 ? (G.opts.kind === 'points' ? 'One seat is empty. Someone can still join with the link once you\'ve started.' : 'One seat is empty. Their partner plays for both until someone joins.') : `Waiting for ${inn === 1 ? 'three' : 'two'} friends. You can switch apps to send the link, then come back here.`;
+  else if (four && seated) w = inn === 4 ? `Waiting for ${G.names[0]} to start.` : `Waiting for ${inn === 3 ? 'one more' : 'two more'}.`;
+  if (net.trouble === 'full') w = 'This table is full. Ask your friend for a new link.';
   else if (net.trouble === 'unsupported') w = 'This browser can\'t make a direct connection. Open the link in Chrome, Edge, Firefox or Safari.';
-  else if (net.trouble === 'blocked') w = 'Your phones found each other, but a network is blocking the direct line. Switch one phone between Wi-Fi and mobile data, then open the link again.';
-  else if (!host && waited > 25000) w = 'Still looking. Ask your friend to keep the game open on their screen. If that doesn\'t help, switch one phone between Wi-Fi and mobile data.';
+  else if (net.trouble === 'blocked' && !seated) w = 'Your phones found each other, but a network is blocking the direct line. Switch one phone between Wi-Fi and mobile data, then open the link again.';
+  else if (!host && !seated && waited > 25000) w = 'Still looking. Ask your friend to keep the game open on their screen. If that doesn\'t help, switch one phone between Wi-Fi and mobile data.';
   $('lobbyWait').textContent = w;
 }
 setInterval(lobbyWords, 3000);
-$('lobbyLeave').addEventListener('click', () => { forgetTable(); goHome(); });
+$('lobbyStart').addEventListener('click', () => {
+  if (!isHost() || G.st || G.here.filter(Boolean).length < 3) return;
+  sound.wake();
+  enterGame(R.newMatch({ first: anySeat(), ...G.opts, away: G.here.map((h) => !h) }));
+  tellTable();
+});
+$('lobbySwap').addEventListener('click', () => {                 // a new partner for the host each time
+  for (const g of net.guests) g.seat = (g.seat % 3) + 1;
+  nameSeats(); tellTable();
+});
+$('lobbyLeave').addEventListener('click', () => { net.link?.send({ k: 'bye' }); forgetTable(); goHome(true); });
 $('copy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(linkFor(net.code)); toast('Link copied'); } catch {
     getSelection().selectAllChildren($('shareUrl')); toast('Press and hold the link to copy it');
   }
 });
 $('share').addEventListener('click', async () => {
-  const data = { title: 'Carroms', text: G.names[0] === 'Player one' ? 'Come and play a board of carrom.' : `${G.names[0]} wants to play a board of carrom with you.`, url: linkFor(net.code) };
+  const data = { title: 'Carroms', text: net.said ? `${net.said} wants to play carrom with you.` : 'Come and play a board of carrom.', url: linkFor(net.code) };
   if (!navigator.share) { $('copy').click(); return; }
   try { await navigator.share(data); } catch { /* they closed the share sheet */ }
 });
@@ -908,7 +1152,7 @@ function homeScene() {
   $('homeBoard').style.width = $('homeBoard').style.height = `${size}px`;
   homeTable.resize(size);
   if (homeRun && homeTable.discs.length) { homeTable.draw(); return; }
-  const pieces = openingPieces(), shot = { x: 6.5, y: seatY(0), vx: -96, vy: -392 };
+  const pieces = openingPieces(), shot = { ...baseSpot(0, 6.5), vx: -96, vy: -392 };
   homeTable.lamp = 0.4;
   homeTable.discs = pieces.map((p) => ({ ...p, a: 0 }));
   homeTable.striker = { x: shot.x, y: shot.y, a: 0 };

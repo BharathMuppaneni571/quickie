@@ -1,7 +1,7 @@
 {
   "name": "Carroms",
   "short_name": "Carroms",
-  "description": "A carrom board for two. Send a link and play a friend.",
+  "description": "Carrom for two or four. Send a link and play your friends.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

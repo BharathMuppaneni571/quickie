@@ -1,5 +1,6 @@
 // Board geometry in centimetres, origin at the centre of the board.
-// Seat 0 sits at the bottom (positive y), seat 1 at the top (negative y).
+// Places are quarter turns: 0 sits at the bottom (positive y), 1 on their right (positive x),
+// 2 at the top and 3 on the left. Two players take places 0 and 2.
 // Sizes follow Section I of the Laws of Carrom; see README.md.
 
 export const HALF = 37;                 // playing surface is 74 x 74
@@ -27,8 +28,13 @@ export const POCKETS = [
   { x: -POCKET_AT, y: POCKET_AT }, { x: POCKET_AT, y: POCKET_AT },
 ];
 
-/** Direction a seat faces: seat 0 plays towards negative y. */
-export const seatY = (seat) => (seat === 0 ? BASE_Y : -BASE_Y);
+const COS = [1, 0, -1, 0], SIN = [0, 1, 0, -1];
+/** From a player's own view (x to their right, y towards them) to the board, without rounding. */
+export const fromPlace = (place, x, y) => ({
+  x: x * COS[place] + y * SIN[place] + 0, y: y * COS[place] - x * SIN[place] + 0,
+});
+/** Where the striker stands: `along` is how far right of the middle of that player's base line. */
+export const baseSpot = (place, along) => fromPlace(place, along, BASE_Y);
 
 /** The opening arrangement (Law 41): queen, a ring of six, then a ring of twelve
  *  with whites forming a Y. Colours alternate all the way round both rings. */
@@ -57,19 +63,20 @@ const clear = (pieces, x, y, r, gap = 0) => pieces.every((p) => {
 });
 
 /** Law 130: touch both base lines, and either cover a base circle fully or stay off it. */
-export function strikerSpotLegal(pieces, seat, x) {
-  const ax = Math.abs(x);
+export function strikerSpotLegal(pieces, place, along) {
+  const ax = Math.abs(along);
   const onCircle = Math.abs(ax - BASE_CIRCLE_X) < 1e-6;
   if (!onCircle && ax > BASE_FREE_X + 1e-9) return false;
-  return clear(pieces, x, seatY(seat), STRIKER_R);
+  const at = baseSpot(place, along);
+  return clear(pieces, at.x, at.y, STRIKER_R);
 }
 
-/** Snap a wished-for x to the nearest spot the striker may stand on, or null (Law 142). */
-export function snapStriker(pieces, seat, want) {
+/** Snap to the nearest spot on the base line the striker may stand on, or null (Law 142). */
+export function snapStriker(pieces, place, want) {
   const best = { x: null, d: Infinity };
   const consider = (x) => {
     const d = Math.abs(x - want);
-    if (d < best.d && strikerSpotLegal(pieces, seat, x)) { best.x = x; best.d = d; }
+    if (d < best.d && strikerSpotLegal(pieces, place, x)) { best.x = x; best.d = d; }
   };
   consider(-BASE_CIRCLE_X);
   consider(BASE_CIRCLE_X);
