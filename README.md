@@ -1,5 +1,7 @@
 # Carroms
 
+**Play it now: [bharathmuppaneni571.github.io/carroms](https://bharathmuppaneni571.github.io/carroms/)**
+
 A carrom board for two, played in the browser. One player sends a link, the other opens it, and they play live, phone to phone. It is a plain static site, so it runs from GitHub Pages as it is, with no build step, server or account.
 
 ## Play
@@ -9,9 +11,9 @@ A carrom board for two, played in the browser. One player sends a link, the othe
 
 Slide the striker along the base line, pull back anywhere on the board, and let go. On a keyboard: left and right arrows move the striker, A and D turn the aim, up and down set the power, Enter strikes.
 
-## Put it on GitHub Pages
+## Hosting
 
-Settings, Pages, then deploy from the `main` branch, folder `/ (root)`. GitHub Pages needs a public repository unless the account has a paid plan. The picture shown when a link is shared is set by the `og:image` address in `index.html`, which expects `bharathmuppaneni571.github.io/carroms`.
+GitHub Pages serves the `main` branch from the root folder, so every push to `main` updates the live game. The picture shown when a link is shared is set by the `og:image` address in `index.html`.
 
 ## How two phones connect
 
