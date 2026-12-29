@@ -1,0 +1,17 @@
+/* Snakes and Ladders sits on patterned tiles, so the words get a darker ground to stand on. */
+:root {
+  --title: clamp(60px, 18.5vw, 104px);
+  --ground: #1f4a40;
+  --ground-deep: #12322b;
+  --veil: rgba(31, 74, 64, 0.9);
+  --chip: rgba(16, 44, 37, 0.84);
+  --ink: #14322b;
+  --edge: #b3152f;
+  --rule: #7d9a86;
+  --hair: #cfdcc6;
+  --quiet: #45605a;
+  --front-tall: url("../../snakes/img/front-tall.jpg");
+  --front-wide: url("../../snakes/img/front-wide.jpg");
+}
+.view::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(rgba(12, 34, 28, 0.72), transparent 110px), linear-gradient(0deg, rgba(12, 34, 28, 0.86), rgba(12, 34, 28, 0.62) 90px, transparent 190px); }
+.play[data-shape="land"] .view::after { background: linear-gradient(90deg, rgba(12, 34, 28, 0.5), transparent 24%, transparent 76%, rgba(12, 34, 28, 0.66)); }

@@ -8,6 +8,8 @@ Quick games to play with friends. One person sends a link, the others open it, a
 | --- | --- | --- |
 | [Carroms](https://bharathmuppaneni571.github.io/quickie/carroms/) | Two or four | [`carroms/`](carroms/README.md) |
 | [Hill Race](https://bharathmuppaneni571.github.io/quickie/race/) | Two to four, or practise alone | [`race/`](race/README.md) |
+| [Ludo](https://bharathmuppaneni571.github.io/quickie/ludo/) | Two to four, by link, on one phone or against the computer | [`ludo/`](ludo/README.md) |
+| [Snakes and Ladders](https://bharathmuppaneni571.github.io/quickie/snakes/) | Two to four, by link, on one phone or against the computer | [`snakes/`](snakes/README.md) |
 
 ## Hosting
 
@@ -17,6 +19,6 @@ GitHub Pages serves the `main` branch from the root folder, so every push to `ma
 
 - `index.html`, `home/`: the front page that lists the games.
 - One folder for each game, with its own page, code, tests and README.
-- `shared/`: what the games have in common. `link.js` connects the phones, `config.js` holds its settings, `fonts/` the typeface and `vendor/` the two libraries, with their licences.
+- `shared/`: what the games have in common. `link.js` connects the phones, `config.js` holds its settings, `fonts/` the typeface and `vendor/` the two libraries, with their licences. `board/` is everything the board games share: the table and pieces in 3D, the die, turns, the lobby and sounds.
 
 `npm test` runs every game's tests. `npm start` serves the site at http://localhost:8080.
