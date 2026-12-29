@@ -4,7 +4,7 @@ import { board } from './board.js';
 
 play({
   key: 'snakes', app: 'breysonlabs-snakes-1', title: 'Snakes and Ladders', invite: 'Come and play Snakes and Ladders with me.', loading: 'Waking the snakes',
-  rules, board, opts: { finish: 'exact' },
+  rules, board, opts: { finish: 'exact' }, handOver: true,
   optsWords: (o) => (o.finish === 'exact' ? 'You need the exact number to reach 100.' : 'Any number that reaches 100 will do.'),
   chip: (g, s) => (g.at[s] ? `On ${g.at[s]}` : 'Start'),
   say: {

@@ -25,6 +25,10 @@ export const die = (hit) => clip('die', [0, 1, 0.55, 0.28][hit] ?? 0.2, 1);
 export const rattle = (hard = 1) => clip('die', 0.16 + 0.2 * hard, 1.25 + Math.random() * 0.35);
 export const tap = (i = 0) => clip('tap', 0.55, 1 + Math.min(i, 12) * 0.012);
 export const thud = () => { clip('thud', 0.9, 0.9); };
+/** A piece dragged back over the tiles, lower and lower. */
+export const back = (t = 0) => clip('tap', 0.34, 1.35 - t * 0.5);
+/** A shield closing over a piece. */
+export const guard = () => { note(587, 0, 0.3, 0.07, 'sine', 880); note(1175, 0.1, 0.5, 0.05, 'sine'); };
 export const home = () => [523, 659, 784].forEach((f, i) => note(f, i * 0.09, 0.34, 0.16));
 export const win = () => [523, 659, 784, 1047, 1319].forEach((f, i) => note(f, i * 0.11, i === 4 ? 0.9 : 0.3, 0.18));
 export const turn = () => { note(660, 0, 0.16, 0.09); note(880, 0.09, 0.22, 0.09); };

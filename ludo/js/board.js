@@ -1,7 +1,8 @@
 // The Ludo board: enamel and stone tiles set in a rosewood frame with brass, on a walnut table, and where every piece stands.
 
 import { THREE, rng } from '../../shared/board/table.js';
-import { studio, pictures, mesh, round, turned, cut, block, moulding, fuse, shaded, inward, planks, grounding, seatDish } from '../../shared/board/studio.js';
+import { studio, pictures, mesh, round, turned, cut, block, moulding, fuse, shaded, inward, planks, grounding } from '../../shared/board/studio.js';
+import { trayLooks, makeDie, dye, makeTray, rosewood } from '../../shared/board/die.js';
 import { CORNER, HOME, SAFE, square } from './rules.js';
 
 const TAU = Math.PI * 2, run = (a, b) => Array.from({ length: Math.abs(b - a) + 1 }, (_, i) => a + Math.sign(b - a) * i);
@@ -54,22 +55,39 @@ export function carve() {
 }
 export const SPREAD = WIDE;
 
+/* ---------- tiles that give way ---------- */
+
+// For each of the fifteen by fifteen squares: a colour, and how far it is pressed just now. The whole board is a few big shapes, so the graphics chip looks each corner's square up here.
+const GRID = 15, pressed = new Float32Array(GRID * GRID * 4), dips = new THREE.DataTexture(pressed, GRID, GRID, THREE.RGBAFormat, THREE.FloatType), shade = new THREE.Color();
+/** Press the tile at x, z, 0 to 1. It sinks, draws in and takes some of this colour. Below 0 it stands proud. */
+function press(x, z, by, colour) { const i = (Math.round(z + 7) * GRID + Math.round(x + 7)) * 4; if (colour) { shade.set(colour); pressed[i] = shade.r; pressed[i + 1] = shade.g; pressed[i + 2] = shade.b; } pressed[i + 3] = by; dips.needsUpdate = true; }
+function giving(m) {
+  m.onBeforeCompile = (s) => {
+    s.uniforms.dips = { value: dips };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform highp sampler2D dips; varying vec4 vDip;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      vDip = vec4(0.0); ivec2 cell = ivec2(floor(position.xz + 7.5));
+      if (cell.x >= 0 && cell.y >= 0 && cell.x < ${GRID} && cell.y < ${GRID}) { vDip = texelFetch(dips, cell, 0); vec2 mid = vec2(cell) - 7.0; transformed.y -= vDip.a * 0.2; transformed.xz = mid + (position.xz - mid) * (1.0 - vDip.a * 0.2); }`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vDip;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vDip.rgb, clamp(vDip.a, 0.0, 1.0) * 0.85);');
+  };
+  m.customProgramCacheKey = () => 'giving'; return m;
+}
+
 /* ---------- what it is made of ---------- */
 
-let looks = null, brass = null, rosewood = null;
+let looks = null, brass = null, wood = null;
 const polish = (o) => new THREE.MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.08, ...o });
 function materials() {
   const L = looks, ao = L['board-ao']; if (ao) ao.channel = 1; const shade = { aoMap: ao, aoMapIntensity: 1 }, slope = (k) => new THREE.Vector2(k, k);
   brass = new THREE.MeshStandardMaterial({ color: '#d0a04a', metalness: 1, roughness: 0.24 });
-  rosewood = polish({ map: L.rose, normalMap: L['rose-n'], normalScale: slope(0.5), roughness: 0.34, color: L.rose ? '#fff' : '#4a1a0e' });
+  wood = rosewood(L);
   return {
-    stone: polish({ map: L.stone, normalMap: L['stone-n'], roughness: 0.32, clearcoat: 0.8, clearcoatRoughness: 0.12, color: L.stone ? '#fff' : '#efe2c6', ...shade }),
-    ivory: new THREE.MeshStandardMaterial({ color: '#fbf1dc', roughness: 0.3 }), brass, rose: rosewood, ebony: new THREE.MeshStandardMaterial({ color: '#0d0806', roughness: 0.7 }),
-    ...Object.fromEntries(PAINT.map((c, i) => [`glaze${i}`, polish({ color: c, roughness: 0.32, clearcoatRoughness: 0.06, ...shade })])),
+    stone: giving(polish({ map: L.stone, normalMap: L['stone-n'], roughness: 0.32, clearcoat: 0.8, clearcoatRoughness: 0.12, color: L.stone ? '#fff' : '#efe2c6', ...shade })),
+    ivory: giving(new THREE.MeshStandardMaterial({ color: '#fbf1dc', roughness: 0.3 })), brass: giving(brass.clone()), rose: wood, ebony: new THREE.MeshStandardMaterial({ color: '#0d0806', roughness: 0.7 }),
+    ...Object.fromEntries(PAINT.map((c, i) => [`glaze${i}`, giving(polish({ color: c, roughness: 0.32, clearcoatRoughness: 0.06, ...shade }))])),
   };
 }
 
-/* ---------- pieces and die ---------- */
+/* ---------- pieces ---------- */
 
 const PAWN = round([[0, 0], [0.41, 0, 0.02], [0.43, 0.09, 0.05], [0.37, 0.2, 0.06], [0.24, 0.32, 0.1], [0.155, 0.62, 0.15], [0.175, 0.76]], 6), COLLAR = round([[0.1, 0.74], [0.285, 0.755, 0.03], [0.285, 0.825, 0.03], [0.1, 0.84]], 4), FOOT = round([[0.36, 0], [0.445, 0, 0.015], [0.445, 0.055, 0.02], [0.36, 0.06]], 2);
 let pawn = null; const skins = [];
@@ -77,15 +95,6 @@ function makePiece(seat) {
   pawn ||= { body: fuse([[turned(PAWN, 40)], [new THREE.SphereGeometry(0.245, 32, 20), 0, 1.03, 0]]), trim: fuse([[turned(COLLAR, 40)], [turned(FOOT, 40)]]) };
   skins[seat] ||= polish({ map: looks[`pawn${seat}`], color: looks[`pawn${seat}`] ? '#fff' : ENAMEL[seat], roughness: 0.34, clearcoatRoughness: 0.04 });
   const m = mesh(pawn.body, skins[seat]); m.add(mesh(pawn.trim, brass), grounding(1.35)); return m;
-}
-const PIPS = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
-const INK = '#1a1210', PIP = ['#c20f1c', '#d98a00', '#0a7a38', '#0f4fb4'];
-/** Ivory, with drilled pips in the colour of whoever is throwing. The faces are where the shared die has them: 1 up, 6 down, 2 and 5 to the sides, 3 and 4 front and back. */
-function makeDie(size) {
-  const at = [[1, 0, 0, 0], [6, Math.PI, 0, 0], [2, 0, 0, -Math.PI / 2], [5, 0, 0, Math.PI / 2], [3, Math.PI / 2, 0, 0], [4, -Math.PI / 2, 0, 0]], d = mesh(block(1, 1, 1, 0.17, 4), polish({ color: '#f6ead2', roughness: 0.34, clearcoatRoughness: 0.05 })), dot = (R) => new THREE.SphereGeometry(R, 16, 8).scale(1, 0.12, 1), M = new THREE.Matrix4(), E = new THREE.Euler();
-  const ink = d.ink = polish({ color: INK, roughness: 0.25 });
-  for (const [n, x, y, z] of at) { const g = fuse(PIPS[n].map(([a, b]) => [dot(n === 1 ? 0.15 : 0.105), a * 0.24, 0.5, b * 0.24])).applyMatrix4(M.makeRotationFromEuler(E.set(x, y, z))); const p = new THREE.Mesh(g, ink); p.receiveShadow = true; d.add(p); }
-  d.scale.setScalar(size); return d;
 }
 
 /* ---------- places ---------- */
@@ -97,11 +106,10 @@ function where(seat, piece, at) {
   if (at === HOME) { const [dx, dz] = INWARD[c], o = (piece - 1.5) * 0.46; return { x: dx * 1.12 + dz * o, y: FACE + 0.05, z: dz * 1.12 + dx * o, s: 0.62, own: true }; }
   const [x, z] = at > 50 ? LANE[c][at - 51] : TRACK[square(seat, at)]; return { x: x - 7, z: z - 7 };
 }
-const HOLD = 0.135 / 1.36;          // how thick the dish is under the die, for a die of one
 
 export const board = {
   half: 8.85, die: 1.35, piece: 1.16, film: 1, ring: '#ffe9b8', where, makePiece, makeDie,
-  async fetch() { looks = await pictures(new URL('../img/look/', import.meta.url).href, ['stone', 'stone-n', 'rose', 'rose-n', 'walnut', 'walnut-n', 'hide', 'hide-n', 'pawn0', 'pawn1', 'pawn2', 'pawn3', 'board-ao']); },
+  async fetch() { const [own, tray] = await Promise.all([pictures(new URL('../img/look/', import.meta.url).href, ['stone', 'stone-n', 'walnut', 'walnut-n', 'pawn0', 'pawn1', 'pawn2', 'pawn3', 'board-ao']), trayLooks()]); looks = { ...own, ...tray }; },
   room: (gl) => studio(gl, { sun: [-6, 7.8, -5], reach: 17 }),
   build(view) {
     const M = materials(), g = view.group; view.face = FACE; view.high = FLOOR + 0.42;
@@ -109,25 +117,99 @@ export const board = {
     // The table, and the shade that gathers where the board stands on it.
     const r = rng(9), top = mesh(planks(90, 9, 6.7, r), new THREE.MeshStandardMaterial({ map: looks.walnut, normalMap: looks['walnut-n'], color: looks.walnut ? '#fff' : '#2a160c', roughness: 0.5, envMapIntensity: 0.55 })); top.castShadow = false; view.scene.add(top);
     const c = document.createElement('canvas'); c.width = c.height = 256; const q = c.getContext('2d'); q.shadowColor = '#000'; q.shadowBlur = 26; q.shadowOffsetX = 512; q.fillRect(-512 + 42, 42, 172, 172); const under = new THREE.Mesh(new THREE.PlaneGeometry(26, 26).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.85, depthWrite: false })); under.position.y = 0.01; view.scene.add(under);
-    // A dish to throw into.
-    const dish = this.dish = new THREE.Group(); dish.add(mesh(turned(round([[2.62, 0], [2.5, 0.62, 0.12], [2.18, 0.62, 0.1], [2, 0.12, 0.1], [0, 0.12]], 5), 64), rosewood), mesh(new THREE.TorusGeometry(2.33, 0.05, 10, 72).rotateX(Math.PI / 2), brass, 0, 0.63, 0), mesh(new THREE.CircleGeometry(2, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: looks.hide, normalMap: looks['hide-n'], normalScale: new THREE.Vector2(0.35, 0.35), color: looks.hide ? '#fff' : '#1e3e34', roughness: 0.75 }), 0, 0.135, 0)); for (const o of dish.children) o.geometry.scale(1 / 1.36, 1 / 1.36, 1 / 1.36), o.position.divideScalar(1.36); view.scene.add(dish);
+    this.tray = makeTray(view, looks, brass, wood);
   },
-  /** The dish goes under the die wherever there is room for it. */
-  placed(view) { this.lift = seatDish(view, this.dish, 2.62 / 1.36) * HOLD; },
-  /** The die belongs to this player now. */
-  owner(view, seat) { view.die.ink.color.set(seat === null ? INK : PIP[seat]); },
-  under() { return this.dish?.visible ? this.lift : 0; },
+  /** The tray goes under the die wherever there is room for it. */
+  placed() { this.tray.seat(); },
+  under() { return this.tray?.lift ?? 0; },
+  owner: dye,
   /** Turn the board so that this player's corner is near them, on the left. */
   turnFor: (seat) => ((CORNER[seat] + 1) % 4) * Math.PI / 2,
-  async play(view, ev) {
+  /** Everything has been put in place at once, so the shields are too. */
+  laid(view, g) { this.guards(view, g); pressed.fill(0); dips.needsUpdate = true; },
+  async play(view, ev, before, after) {
     if (ev.k !== 'move') return;
-    const { seat, piece, from, to, out } = ev, key = `${seat}:${piece}`;
+    const { seat, piece, from, to, out } = ev, key = `${seat}:${piece}`, on = square(seat, to);
+    this.guards(view, before, { but: key });
     await view.hop(key, from < 0 ? [where(seat, piece, 0)] : run(from + 1, to).map((at) => where(seat, piece, at)));
-    if (out.length) {
-      view.sound.thud(); navigator.vibrate?.(40);
-      await Promise.all(out.map(([s, i]) => { const w = where(s, i, -1); return view.slide(view.pieces.get(`${s}:${i}`), new THREE.Vector3(w.x, w.y, w.z), 620, 3.2, view.set.piece); }));
-      view.sound.tap();
-    }
+    if (SAFE.includes(on)) { view.sound.guard(); this.guards(view, after, { struck: on }); badge(view, seat, where(seat, piece, to)); await view.tween(380, () => {}); }
+    if (out.length) { view.sound.thud(); navigator.vibrate?.(40); await Promise.all(out.map(([s, i]) => goBack(view, s, i, before.at[s][i]))); view.sound.tap(); }
     if (to === HOME) { view.sound.home(); const w = where(seat, piece, HOME); view.sparkle({ x: w.x, y: FACE, z: w.z }); }
   },
+  /** A shield over every star that has somebody on it: one for the square, however many stand there. */
+  guards(view, g, { but, struck } = {}) {
+    const all = this.shields ||= new Map(), many = new Map();
+    for (const s of g.seats) g.at[s].forEach((at, i) => { const q = square(s, at); if (SAFE.includes(q) && `${s}:${i}` !== but) many.set(q, (many.get(q) || 0) + 1); });
+    for (const q of new Set([...all.keys(), ...many.keys()])) {
+      const n = many.get(q) || 0; let m = all.get(q); if (!m && !n) continue;
+      if (!m) { m = shield(); const [x, z] = TRACK[q]; m.position.set(x - 7, FACE, z - 7); all.set(q, m); view.group.add(m); }
+      raise(view, m, n ? (n > 1 ? 0.76 : 0.6) : 0, q === struck);
+    }
+  },
 };
+
+/* ---------- a shield on the safe squares ---------- */
+
+let dome = null;
+/** Thin blue glass, clear in the middle and bright at its edge. A band of light runs up it as it closes. */
+function shield() {
+  dome ||= { bell: turned(round([[1, 0], [1, 1.05, 0.55], [0.72, 1.86, 0.5], [0, 2.02]], 10), 40), foot: new THREE.RingGeometry(0.86, 1.02, 48).rotateX(-Math.PI / 2) };
+  const glow = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, toneMapped: false, uniforms: { k: { value: 0 }, sweep: { value: 9 } },
+    vertexShader: 'varying vec3 n, v; varying float h; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); n = normalize(normalMatrix * normal); v = normalize(-p.xyz); h = position.y; gl_Position = projectionMatrix * p; }',
+    fragmentShader: `varying vec3 n, v; varying float h; uniform float k, sweep;
+      void main() {
+        float rim = pow(1.0 - abs(dot(normalize(n), normalize(v))), 2.2), band = exp(-pow((h - sweep) * 5.0, 2.0));
+        gl_FragColor = vec4(mix(vec3(0.02, 0.36, 0.78), vec3(0.62, 0.93, 1.0), clamp(rim * 0.75 + band, 0.0, 1.0)), clamp(0.07 + rim * 0.8 + band * 0.75, 0.0, 0.92) * k);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const m = new THREE.Mesh(dome.bell, glow), foot = new THREE.Mesh(dome.foot, new THREE.MeshBasicMaterial({ color: '#1c8fe0', transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+  foot.position.y = 0.012; m.add(foot); m.renderOrder = 4; m.scale.setScalar(0.001); m.visible = false; m.userData = { size: 0, foot: foot.material, glow: glow.uniforms }; return m;
+}
+/** Bring a shield to this size, or take it away. When somebody has just landed it springs up and flashes. */
+function raise(view, m, size, struck) {
+  const u = m.userData; if (u.size === size && !struck) return;
+  const from = u.size && m.scale.x, up = size || from * 0.8, mark = u.mark = {}, was = u.glow.k.value; u.size = size; m.visible = true;
+  view.tween(struck ? 620 : 240, (t) => {
+    if (u.mark !== mark) return; const e = Math.min(1, struck ? t * 2 : t), back = struck && !view.calm ? 1 + 2.2 * (e - 1) ** 3 + 1.2 * (e - 1) ** 2 : e * (2 - e);
+    m.scale.setScalar(Math.max(0.001, from + (up - from) * back)); u.glow.k.value = was + ((size ? 1 : 0) - was) * e; u.foot.opacity = u.glow.k.value * 0.6; u.glow.sweep.value = struck && t < 1 ? t * 2.6 - 0.2 : 9;
+    if (t === 1 && !size) m.visible = false;
+  });
+}
+const badges = [];
+/** A little shield in the player's colour, with a star, that pops up over the piece and fades. */
+function badge(view, seat, at) {
+  badges[seat] ||= (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 160; const q = c.getContext('2d'), form = () => { q.beginPath(); q.moveTo(80, 12); q.quadraticCurveTo(108, 32, 140, 32); q.quadraticCurveTo(144, 112, 80, 150); q.quadraticCurveTo(16, 112, 20, 32); q.quadraticCurveTo(52, 32, 80, 12); q.closePath(); };
+    form(); q.fillStyle = ENAMEL[seat]; q.fill(); q.lineJoin = 'round'; q.lineWidth = 15; q.strokeStyle = '#3a1d0a'; q.stroke(); q.lineWidth = 9; q.strokeStyle = '#ffdf8f'; q.stroke();
+    q.beginPath(); for (let i = 0; i < 10; i++) { const a = i / 10 * TAU - Math.PI / 2, d = i % 2 ? 15 : 35; q[i ? 'lineTo' : 'moveTo'](80 + Math.cos(a) * d, 78 + Math.sin(a) * d); } q.closePath(); q.fillStyle = '#fff6dc'; q.fill();
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: badges[seat], transparent: true, depthTest: false, toneMapped: false })), still = view.calm; s.renderOrder = 6; view.group.add(s);
+  view.tween(1050, (t) => {
+    const e = Math.min(1, t / 0.3), k = still ? 1 : 1 + 2.7 * (e - 1) ** 3 + 1.7 * (e - 1) ** 2;
+    s.scale.setScalar(Math.max(0.001, 1.35 * k)); s.position.set(at.x, FACE + (still ? 2.4 : 1.5 + 0.9 * e * (2 - e) + t * 0.25), at.z); s.material.opacity = t > 0.7 ? (1 - t) / 0.3 : 1; if (t === 1) { view.group.remove(s); s.material.dispose(); }
+  });
+}
+
+/* ---------- sent back ---------- */
+
+/** Back the way it came to its start, quickly however far that is, with every tile giving as it passes, then a hop into the yard. */
+async function goBack(view, seat, piece, at) {
+  const m = view.pieces.get(`${seat}:${piece}`), yard = where(seat, piece, -1), end = new THREE.Vector3(yard.x, yard.y, yard.z), n = at, size = view.set.piece;
+  if (view.calm || n < 1) { await view.slide(m, end, 620, 3.2, size); return; }
+  const way = run(at, 0).map((a) => where(seat, piece, a)), others = [...view.pieces.values()].filter((o) => o !== m).map((o) => o.position), high = way.map((w, i) => (i && others.some((o) => Math.hypot(o.x - w.x, o.z - w.z) < 0.45) ? 1.5 : 0.12));
+  const pace = Math.min(78, Math.max(28, 1400 / n)), whole = pace * n, HOP = 380, GIVE = 420, s0 = m.scale.x, p0 = m.position.clone(); let last = 0;
+  await view.tween(whole + HOP, (t) => {
+    const ms = t * (whole + HOP), e = Math.min(1, ms / whole), u = Math.min(n, e * n), i = Math.min(n - 1, Math.floor(u)), f = u - i, a = i ? way[i] : p0, b = way[i + 1];
+    if (ms < whole) {
+      m.position.set(a.x + (b.x - a.x) * f, FACE + high[i] + (high[i + 1] - high[i]) * f + Math.sin(f * Math.PI) * 0.16, a.z + (b.z - a.z) * f); m.scale.setScalar(s0 + (size - s0) * e);
+      m.rotation.set((b.z - a.z) * 0.22, 0, -(b.x - a.x) * 0.22);         // it leans the way it is dragged
+    } else { const h = Math.min(1, (ms - whole) / HOP), k = h * h * (3 - 2 * h), w = way[n]; m.rotation.set(0, 0, 0); m.position.set(w.x + (end.x - w.x) * k, FACE + (end.y - FACE) * k + Math.sin(h * Math.PI) * 1.9, w.z + (end.z - w.z) * k); m.scale.setScalar(size); }
+    // Each tile sinks as the piece comes onto it, then springs up past its place and settles.
+    way.forEach((w, j) => { const age = (ms - j * pace) / GIVE; if (age >= 0 && age < 1.3) press(w.x, w.z, age >= 1 ? 0 : age < 0.22 ? age / 0.22 : Math.cos((age - 0.22) / 0.78 * Math.PI * 1.5) * (1 - age) ** 0.7, ENAMEL[seat]); });
+    if (i > last && ms < whole) { last = i; if (pace > 40 || i % 2) view.sound.back(i / n); }
+    if (t === 1) { m.position.copy(end); for (const w of way) press(w.x, w.z, 0); }
+  });
+}

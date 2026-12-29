@@ -103,7 +103,7 @@ export class View {
     for (const [k, m] of this.pieces) if (!want.has(k)) { this.group.remove(m); m.geometry.dispose(); this.pieces.delete(k); }
     for (const [k, p] of this.spots(g)) { const m = this.pieces.get(k); m.position.copy(p.v); m.scale.setScalar(p.s); }
     if (g.die) { this.sat = showing(g.die, 0.5); this.restDie(); }
-    this.offer(null); this.dirty = true;
+    this.offer(null); this.set.laid?.(this, g); this.dirty = true;
   }
   /** Where each piece stands. Those that share a square make room for each other. */
   spots(g) {
@@ -146,7 +146,7 @@ export class View {
   /** How high the die lies: on the floor, or on whatever the set has put under it. */
   get low() { return this.set.under?.(this) || 0; }
   restDie() { this.sat ||= showing(6, 0.5); this.die.quaternion.copy(this.sat); this.die.position.copy(this.dieAt).setY(this.low + resting(this.sat, this.dieSize)); this.dirty = true; }
-  /** Whose die it is, for a set that shows it. */
+  /** Whose die it is, for a set that shows it. Between turns it is 'nobody'. */
   owned(seat) { if (this.whose === seat || !this.die) return; this.whose = seat; this.set.owner?.(this, seat); this.dirty = true; }
   /** Held in the hand: it leaps and tumbles until it is let go. 'go' keeps it in the air until the throw comes. */
   shake(on) {

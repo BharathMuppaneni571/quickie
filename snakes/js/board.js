@@ -1,7 +1,8 @@
 // The Snakes and Ladders board: a hundred cut stones in a teak box, lashed cane ladders and real snakes, on an old mossy floor.
 
 import { THREE, rng, lerp, canvas, texture } from '../../shared/board/table.js';
-import { studio, pictures, mesh, round, turned, cut, block, moulding, fuse, shaded, grounding, seatDish } from '../../shared/board/studio.js';
+import { studio, pictures, mesh, round, turned, cut, block, moulding, fuse, shaded, grounding } from '../../shared/board/studio.js';
+import { trayLooks, makeDie, dye, makeTray, rosewood } from '../../shared/board/die.js';
 import { LADDERS, SNAKES, LAST } from './rules.js';
 import { Snake } from './snake.js';
 
@@ -58,7 +59,7 @@ function materials() {
   };
 }
 
-/* ---------- pieces and die ---------- */
+/* ---------- pieces ---------- */
 
 /** A little turned explorer: coat, scarf, face and hat. */
 let man = null; const coats = [];
@@ -74,13 +75,6 @@ function makePiece(seat) {
   })();
   coats[seat] ||= soft({ color: SEATS[seat], roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08 });
   const m = mesh(man.coat, coats[seat]); m.add(mesh(man.sand, man.sandy), mesh(man.face, man.skin), mesh(man.band, man.dark), mesh(man.foot, brass), grounding(1.25)); return m;
-}
-const PIPS = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
-/** Pale wood with burnt pips. The faces are where the shared die has them: 1 up, 6 down, 2 and 5 to the sides, 3 and 4 front and back. */
-function makeDie(size) {
-  const d = mesh(block(1, 1, 1, 0.13, 4), soft({ color: '#ecd9b0', roughness: 0.42, clearcoat: 0.7, clearcoatRoughness: 0.14 })), dot = new THREE.SphereGeometry(0.105, 16, 8).scale(1, 0.12, 1), M = new THREE.Matrix4(), E = new THREE.Euler(), ink = new THREE.MeshStandardMaterial({ color: '#2a1208', roughness: 0.4 });
-  for (const [n, x, y, z] of [[1, 0, 0, 0], [6, Math.PI, 0, 0], [2, 0, 0, -Math.PI / 2], [5, 0, 0, Math.PI / 2], [3, Math.PI / 2, 0, 0], [4, -Math.PI / 2, 0, 0]]) { const p = new THREE.Mesh(fuse(PIPS[n].map(([a, b]) => [dot, a * 0.24, 0.5, b * 0.24])).applyMatrix4(M.makeRotationFromEuler(E.set(x, y, z))), ink); p.receiveShadow = true; d.add(p); }
-  d.scale.setScalar(size); return d;
 }
 
 /* ---------- places ---------- */
@@ -98,10 +92,9 @@ function findRoom(snakes) {
 /** Before the first throw everyone waits on the near edge of the box. */
 const where = (seat, piece, at) => (at === 0 ? { x: -4.35 + seat * 0.86, z: 5.44, y: RIM + 0.005, s: 0.72, own: true } : { ...(stand.get(at) || middle(at)) });
 
-const HOLD = 0.4;                                        // how high the throwing stone stands, for a die of one
 export const board = {
-  half: 5.92, die: 1, piece: 0.86, spread: 0.85, film: 1, ring: '#ffe9b8', where, makePiece, makeDie,
-  async fetch() { looks = await pictures(new URL('../img/look/', import.meta.url).href, ['stones', 'stones-n', 'teak', 'teak-n', 'cane', 'cane-n', 'flags', 'flags-n', 'mamba', 'mamba-n', 'naja', 'naja-n', 'board-ao']); },
+  half: 5.92, die: 0.9, piece: 0.86, spread: 0.85, film: 1, ring: '#ffe9b8', where, makePiece, makeDie,
+  async fetch() { const [own, tray] = await Promise.all([pictures(new URL('../img/look/', import.meta.url).href, ['stones', 'stones-n', 'teak', 'teak-n', 'cane', 'cane-n', 'flags', 'flags-n', 'mamba', 'mamba-n', 'naja', 'naja-n', 'board-ao']), trayLooks()]); looks = { ...own, ...tray }; },
   room: (gl) => studio(gl, { sun: [-5, 7.8, -5.5], reach: 11.5, back: '#0c0f0a', warm: '#ffe2ae', sky: '#dfeee2', earth: '#2c3322' }),
   build(view) {
     const M = materials(), g = view.group; view.face = FACE; view.high = RIM;
@@ -120,11 +113,11 @@ export const board = {
     // Leaves high overhead, never seen, dapple the light round the edges.
     const high = new THREE.InstancedMesh(leaf, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false, depthWrite: false }), 200), way = view.sun.position.clone().normalize(), CL = [[-13, -10], [-9.5, 6], [10, -9], [13.5, 3], [-12, 13], [10, 13]];
     for (let i = 0; i < 200; i++) { const [cx, cz] = CL[i % CL.length], a = r() * TAU, d = Math.sqrt(r()) * 4.6, k = 1 + r() * 0.8; Q.setFromEuler(new THREE.Euler(r() * 6, r() * 6, r() * 6)); high.setMatrixAt(i, X.compose(new V(cx + Math.cos(a) * d, 0, cz + Math.sin(a) * d).addScaledVector(way, 13 + r() * 3), Q, new V(k * 1.3, k, k))); } high.castShadow = true; high.frustumCulled = false; view.scene.add(high);
-    // A cut stone to throw on.
-    const dish = this.dish = new THREE.Group(); dish.add(mesh(turned(round([[1.62, 0], [1.52, 0.4, 0.07], [1.24, 0.4, 0.05], [1.18, 0.3, 0.05], [0, 0.3]], 5), 56), new THREE.MeshStandardMaterial({ color: '#8c7f66', normalMap: looks['cane-n'], normalScale: slope(0.8), roughness: 0.7, envMapIntensity: 0.6 }))); view.scene.add(dish);
+    this.tray = makeTray(view, looks, brass, rosewood(looks));
   },
-  placed(view) { this.lift = seatDish(view, this.dish, 1.62) * HOLD * 0.75; },
-  under() { return this.dish?.visible ? this.lift : 0; },
+  placed() { this.tray.seat(); },
+  under() { return this.tray?.lift ?? 0; },
+  owner: dye,
   /** Thirty pictures a second is plenty for a snake at rest. */
   live(view, now) { if (view.calm || now - (this.was || 0) < 30) return false; this.was = now; for (const s of this.snakes) s.look(now / 1000); return true; },
   async play(view, ev) {

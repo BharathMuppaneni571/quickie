@@ -20,6 +20,7 @@ The board, pieces and floor are built in code with [three.js](https://threejs.or
 | `js/main.js` | The words and options for this game |
 | `../shared/board/party.js` | The lobby, turns, and playing by link |
 | `../shared/board/view.js` | Camera, die, moving pieces and taps |
+| `../shared/board/die.js` | The die, its tray, and whose colour it has |
 | `../shared/board/table.js` | Light, floor, wooden pieces and the frame |
 | `../shared/board/sound.js` | Sounds, from [free recordings](../shared/board/sounds/README.md) |
 

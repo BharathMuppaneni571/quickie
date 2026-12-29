@@ -7,7 +7,7 @@ const homeCount = (g, s) => g.at[s].filter((v) => v === HOME).length;
 
 play({
   key: 'ludo', app: 'breysonlabs-ludo-1', title: 'Ludo', invite: 'Come and play Ludo with me.', loading: 'Setting out the board',
-  rules, board, opts: { pieces: 'full' },
+  rules, board, opts: { pieces: 'full' }, handOver: true,
   optsWords: (o) => (o.pieces === 'full' ? 'Full game, four pieces each.' : 'Quick game, two pieces each.'),
   /** Each name stands by its own yard: 0 far left, 1 far right, 2 near right, 3 near left. */
   corner: (seat, me) => (CORNER[seat] - CORNER[me] + 3 + 4) % 4,

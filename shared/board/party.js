@@ -94,19 +94,31 @@ export function play(game) {
     const g = what.a === 'roll' ? R.roll(G.g, throwOne()) : R.move(G.g, what.piece);
     if (g === G.g) { next(); return; } take(g);
   }
-  function take(g) { G.g = g; if (keeps()) { if (G.mode === 'online') tellTable(); else save(); } G.queue.push(g); pump(); }
+  function take(g) { G.g = g; if (keeps()) { if (G.mode === 'online') tellTable(); else save(); } G.queue.push(g); hurryOn?.(); pump(); }
   async function pump() {
     if (G.busy || !G.ready) return; G.busy = true; view.wait(false); $('picks').replaceChildren();
     while (G.queue.length) {
       const g = G.queue.shift(), was = G.shown;
       if (was && was.n === g.n && g.seq === was.seq + 1 && G.queue.length < 3) { rolling(g); await view.play(was, g); } else view.lay(g);
       if (G.queue.length === 0 && G.g?.n !== g.n) break;
-      G.shown = g; chips(); if (g.done?.length > (was?.done?.length ?? 0) && was?.n === g.n && g.phase !== 'over') { sound.win(); toast(`${called(g.done.at(-1))} ${g.done.at(-1) === G.seat && G.mode !== 'same' ? 'are' : 'is'} home ${PLACE[g.done.length - 1]}`); }
+      G.shown = g; if (!game.handOver) chips();
+      if (game.handOver && was?.n === g.n && g.phase !== 'over' && g.turn !== was.turn && !G.queue.length) { await handOver(g, g.ev?.lost); if (G.shown !== g) return; }
+      chips(); if (g.done?.length > (was?.done?.length ?? 0) && was?.n === g.n && g.phase !== 'over') { sound.win(); toast(`${called(g.done.at(-1))} ${g.done.at(-1) === G.seat && G.mode !== 'same' ? 'are' : 'is'} home ${PLACE[g.done.length - 1]}`); }
     }
     G.busy = false;
     if (G.shown?.phase === 'over') { words(); showResult(); } else next();
   }
   const called = (seat) => (seat === G.seat && G.mode !== 'same' ? 'You' : G.names[seat]);
+  let hurryOn = null;
+  /** A short rest between turns. It ends early when the game has already gone on elsewhere. */
+  const pause = (ms) => (document.hidden || G.queue.length ? Promise.resolve() : new Promise((done) => { hurryOn = done; setTimeout(done, ms); }));
+  /** The turn passes: the die goes grey where it lies, whose turn it is comes up over the board, and only then is the die theirs. */
+  async function handOver(g, lost) {
+    if (lost) { say('small', game.say.rolled(g.ev, called(g.ev.seat), g)); await pause(700); if (G.shown !== g) return; }
+    view.owned('nobody'); chips(); say('say', ''); await pause(110); if (G.shown !== g || G.queue.length) return;
+    const me = player(g.turn) === 'me' && G.mode !== 'same', b = $('banner'); b.textContent = me ? 'Your turn' : `${G.names[g.turn]}'s turn`; b.style.setProperty('--who', COLOURS[g.turn].paint); b.style.setProperty('--on', g.turn === 1 ? '#2b1a02' : '#fff');
+    b.classList.remove('up', 'mine'); void b.offsetWidth; b.classList.add('up'); b.classList.toggle('mine', me); await pause(520);
+  }
 
   /* ---------- on the screen ---------- */
 
@@ -126,7 +138,7 @@ export function play(game) {
     }
     if (net.trouble === 'blocked' && !connected() && G.mode === 'online') small = 'One of your networks refuses direct lines. Try switching between Wi-Fi and mobile data.';
     say('say', text); say('small', small); $('die').disabled = !(free() && mine() && g.phase === 'roll');
-    $('play').dataset.turn = mine() && free() ? 'mine' : ''; chips();
+    $('play').dataset.turn = mine() && free() ? 'mine' : ''; $('play').style.setProperty('--who', COLOURS[g.turn].paint); chips();
   }
   /** Names stand by their own corners of the board. */
   function chips() {
@@ -169,7 +181,9 @@ export function play(game) {
     if (!view.scene) { $('loading').hidden = false; say('loadWords', game.loading); await new Promise((r) => setTimeout(r, 30)); }
     if (await load() === 'no') { say('loadWords', 'This browser can\'t draw 3D. Try another browser, or update this one.'); return; }
     if (!G.mode) return; view.resize(); $('loading').hidden = true;
-    G.ready = true; G.queue = G.queue.filter((q) => q.n === G.g.n && q.seq > g.seq); view.seat = G.mode === 'same' ? 0 : G.seat; view.lay(g); G.shown = g; G.busy = false; chips(); pump();
+    G.ready = true; G.queue = G.queue.filter((q) => q.n === G.g.n && q.seq > g.seq); view.seat = G.mode === 'same' ? 0 : G.seat; view.lay(g); G.shown = g; G.busy = false; chips();
+    if (game.handOver && g.seq === 0) { G.busy = true; await handOver(g); if (G.shown !== g) return; G.busy = false; }
+    pump();
   }
   function start() {
     let seats = [0, 1, 2, 3].slice(0, G.count); const { bots } = openSeats();
@@ -220,7 +234,7 @@ export function play(game) {
   function leave() { if (G.mode === 'online') { tell({ k: 'bye' }); forget(); } goHome(true); }
   /** Back to the front page. The game can be picked up again unless this is goodbye. */
   function goHome(bye = false) {
-    closeSheets(); clearTimeout(auto); view.hurry(); lock?.release?.().catch(() => {}); lock = null;
+    closeSheets(); clearTimeout(auto); view.hurry(); hurryOn?.(); lock?.release?.().catch(() => {}); lock = null;
     const link = net.link; if (link) net.closing = new Promise((done) => setTimeout(done, bye ? 400 : 0)).then(() => link.stop());
     net.release?.(); Object.assign(net, { link: null, peer: null, guests: [], release: null, trouble: null, gone: false, code: null });
     Object.assign(G, { mode: null, g: null, shown: null, queue: [], ready: false, busy: false, here: [], taken: [], seat: 0, bots: [] });
@@ -367,7 +381,7 @@ export function play(game) {
     const g = G.g; if (!g) { if (document.body.dataset.screen === 'play') showLobby(); preload(); return; }
     if ($('result').open) resultButtons();
     if (was?.n !== g.n || document.body.dataset.screen !== 'play') { if (g.phase === 'over' && document.body.dataset.screen !== 'play') { preload(); return; } Object.assign(G, { queue: [], ready: false, shown: null, resulted: null }); enter(); return; }
-    if (g.seq > was.seq) { G.queue.push(g); pump(); } else if (fresh || !G.busy) { G.asked = null; if (!G.busy) next(); }
+    if (g.seq > was.seq) { G.queue.push(g); hurryOn?.(); pump(); } else if (fresh || !G.busy) { G.asked = null; if (!G.busy) next(); }
   }
   /** Set the board up while people are still gathering, so that the start is quick. */
   function preload() { if (document.body.dataset.screen === 'home' && G.mode === 'online') { clearTimeout(preload.t); preload.t = setTimeout(() => { if (G.mode === 'online') load(); }, 1200); } }

@@ -149,6 +149,18 @@ h1 { font-size: var(--title); font-weight: 800; letter-spacing: -0.02em; margin-
 .word { position: absolute; left: 14px; right: 14px; top: calc(var(--dy) + 60px); text-align: center; pointer-events: none; text-shadow: 0 1px 3px var(--shade), 0 2px 14px var(--shade); text-wrap: balance; }
 .word b { display: block; font-size: 25px; font-weight: 750; font-stretch: 82%; line-height: 1.1; min-height: 1.1em; }
 .word span { display: block; margin-top: 3px; font-size: 16px; line-height: 1.25; }
+/* Whose turn it is, over the middle of the board, in their colour. */
+.banner {
+  position: absolute; left: 50%; top: calc((var(--bt) + var(--bb)) / 2); max-width: min(86vw, 520px); padding: 13px 30px 10px; border-radius: 999px; border: 3px solid var(--chalk);
+  background: var(--who); color: var(--on); font-size: 27px; font-weight: 760; font-stretch: 84%; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  box-shadow: 0 10px 34px rgba(20, 6, 2, 0.6); translate: -50% -50%; opacity: 0; pointer-events: none;
+}
+.banner.up { animation: turn 1.15s both; }
+.banner.mine { font-size: 40px; padding: 18px 40px 14px; border-width: 4px; animation-duration: 1.5s; }
+@keyframes turn { 0% { opacity: 0; scale: 0.7; } 14% { opacity: 1; scale: 1.05; } 22%, 78% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: 1; } }
+/* My throw: a ring in my colour round the die. */
+.play[data-turn="mine"] .die:not(:disabled)::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 4px solid var(--who); box-shadow: 0 0 0 2px var(--chalk), 0 0 18px 4px var(--who); animation: mine 1.3s ease-in-out infinite alternate; }
+@keyframes mine { from { scale: 0.94; opacity: 0.7; } to { scale: 1.04; opacity: 1; } }
 .picks button { position: absolute; left: 0; top: 0; width: 44px; height: 44px; margin: -26px 0 0 -22px; padding: 0; border: 0; border-radius: 50%; background: none; color: transparent; font-size: 1px; pointer-events: none; }
 
 .play[data-shape="tight"] .word { top: min(calc(var(--dy) + 44px), calc(100% - 29px - var(--safe-b))); }
@@ -239,7 +251,9 @@ fieldset input:disabled + span { opacity: 0.4; }
 .toast.on { opacity: 1; translate: -50% 0; }
 
 @media (prefers-reduced-motion: reduce) {
-  .btn, .sheet[open], .toast, .bar i { animation: none; transition: none; }
+  .btn, .sheet[open], .toast, .bar i, .die::after { animation: none; transition: none; }
+  .banner.up { animation-name: turn-still; }
+  @keyframes turn-still { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
 }
 @media (max-height: 480px) and (orientation: portrait) { .play h1 { font-size: 19px; top: calc(11px + var(--safe-t)); } }
 @media (max-height: 340px) { .play[data-shape="land"] .word b { font-size: 15px; } .play[data-shape="land"] .chip { padding-right: 10px; gap: 5px; } .play[data-shape="land"] .chip i { width: 22px; height: 22px; } }
