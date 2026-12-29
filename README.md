@@ -7,6 +7,7 @@ Quick games to play with friends. One person sends a link, the others open it, a
 | Game | Players | Folder |
 | --- | --- | --- |
 | [Carroms](https://bharathmuppaneni571.github.io/quickie/carroms/) | Two or four | [`carroms/`](carroms/README.md) |
+| [Hill Race](https://bharathmuppaneni571.github.io/quickie/race/) | Two to four, or practise alone | [`race/`](race/README.md) |
 
 ## Hosting
 
@@ -16,6 +17,6 @@ GitHub Pages serves the `main` branch from the root folder, so every push to `ma
 
 - `index.html`, `home/`: the front page that lists the games.
 - One folder for each game, with its own page, code, tests and README.
-- `shared/`: the typeface and the connection library that the games have in common, with their licences.
+- `shared/`: what the games have in common. `link.js` connects the phones, `config.js` holds its settings, `fonts/` the typeface and `vendor/` the two libraries, with their licences.
 
 `npm test` runs every game's tests. `npm start` serves the site at http://localhost:8080.

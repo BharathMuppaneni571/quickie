@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hill Race: race your friends by link</title>
+<meta name="description" content="Cars and autos on a hill road through the tea gardens. Send a link and race up to three friends, phone to phone.">
+<meta name="theme-color" content="#0a4a52">
+<meta property="og:title" content="Hill Race">
+<meta property="og:description" content="Come and race me up through the tea gardens.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://bharathmuppaneni571.github.io/quickie/race/img/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="img/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<script type="importmap">{"imports":{"./js/drive.js":"./js/drive.js?r=1","./js/geo.js":"./js/geo.js?r=1","./js/plants.js":"./js/plants.js?r=1","./js/race.js":"./js/race.js?r=1","./js/sound.js":"./js/sound.js?r=1","./js/stage.js":"./js/stage.js?r=1","./js/town.js":"./js/town.js?r=1","./js/track.js":"./js/track.js?r=1","./js/vehicles.js":"./js/vehicles.js?r=1","./js/world.js":"./js/world.js?r=1","../shared/config.js":"../shared/config.js?r=1","../shared/link.js":"../shared/link.js?r=1"}}</script>
+<link rel="preload" href="../shared/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/race.css?r=1">
+</head>
+<body data-screen="home">
+
+<main id="home" class="home">
+  <div class="words" id="front">
+    <h1>Hill Race</h1>
+    <p>Cars and autos, up through the tea gardens and back. Send the link and race up to three friends.</p>
+    <div class="actions">
+      <button type="button" class="btn main" id="resume" hidden></button>
+      <button type="button" class="btn main" id="goOnline">Race friends by link</button>
+      <button type="button" class="btn" id="goSolo">Practise on your own</button>
+      <div class="row small"><button type="button" class="link" data-open="help">How to drive</button><a class="link" href="../">More games</a></div>
+    </div>
+  </div>
+  <div class="words lobby" id="lobby" hidden>
+    <h2 id="lobbyTitle"></h2>
+    <p id="lobbyText"></p>
+    <ul class="grid" id="lobbySeats"></ul>
+    <div class="row begin"><button type="button" class="btn main" id="lobbyStart" hidden></button><button type="button" class="btn" id="lobbyChange"></button></div>
+    <div id="lobbyLink" class="sharelink" hidden>
+      <output id="shareUrl"></output>
+      <div class="row"><button type="button" class="btn main" id="share">Send the link</button><button type="button" class="btn" id="copy">Copy</button></div>
+    </div>
+    <p class="wait" id="lobbyWait" role="status"></p>
+    <button type="button" class="link" id="lobbyLeave">Back</button>
+  </div>
+</main>
+
+<main id="race" class="race" hidden>
+  <div id="view" class="view" role="img" aria-label="The road ahead"></div>
+  <div class="hud" aria-hidden="true">
+    <div class="pos"><b id="pos"></b><small id="posNth"></small><span id="lap"></span></div>
+    <svg class="map" id="map"></svg>
+    <div class="kmh"><b id="kmh">0</b><small>km/h</small></div>
+    <div id="tags"></div>
+    <div class="shout" id="shout"></div>
+  </div>
+  <p class="note" id="note" role="status"></p>
+  <button type="button" class="key left" id="keyL" aria-label="Steer left"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg></button>
+  <button type="button" class="key right" id="keyR" aria-label="Steer right"><svg viewBox="0 0 24 24"><path d="m9 4 8 8-8 8"/></svg></button>
+  <button type="button" class="key brake" id="keyB">Brake</button>
+  <button type="button" class="menu-btn" id="menuBtn" aria-label="Menu"><span></span><span></span><span></span></button>
+  <div class="loading" id="loading"><p id="loadWords">Laying the road</p><div class="bar"><i id="loadBar"></i></div></div>
+</main>
+
+<dialog id="setup" class="sheet">
+  <form method="dialog" id="setupForm">
+    <h2 id="setupTitle"></h2>
+    <label class="field" id="nameField">Your name<input id="name" maxlength="16" autocomplete="nickname" enterkeyhint="done"></label>
+    <fieldset class="rides"><legend>What you'll drive</legend>
+      <label><input type="radio" name="kind" value="car" checked><span><img src="img/car.jpg" alt="" width="480" height="300"><b>Car</b><small>Higher top speed</small></span></label>
+      <label><input type="radio" name="kind" value="auto"><span><img src="img/auto.jpg" alt="" width="480" height="300"><b>Auto</b><small>Quicker to pull away and turn</small></span></label>
+    </fieldset>
+    <div id="raceOptions">
+      <fieldset class="three"><legend>Light</legend>
+        <label><input type="radio" name="mood" value="morning" checked><span>Morning</span></label>
+        <label><input type="radio" name="mood" value="monsoon"><span>Monsoon</span></label>
+        <label><input type="radio" name="mood" value="dusk"><span>Evening</span></label>
+      </fieldset>
+      <fieldset class="three"><legend>Laps</legend>
+        <label><input type="radio" name="laps" value="1"><span>One</span></label>
+        <label><input type="radio" name="laps" value="3" checked><span>Three</span></label>
+        <label><input type="radio" name="laps" value="5"><span>Five</span></label>
+      </fieldset>
+    </div>
+    <div class="row stay"><button type="submit" class="btn main" value="go" id="setupGo"></button><button type="submit" class="btn" value="cancel" formnovalidate>Cancel</button></div>
+  </form>
+</dialog>
+
+<dialog id="menu" class="sheet">
+  <h2 id="menuTitle"></h2>
+  <div class="stack">
+    <button type="button" class="btn main" data-close>Back to the race</button>
+    <button type="button" class="btn" id="againBtn">Start again</button>
+    <button type="button" class="btn" id="soundBtn"></button>
+    <button type="button" class="btn" id="fullBtn">Fill the screen</button>
+    <button type="button" class="btn" data-open="help">How to drive</button>
+    <button type="button" class="btn" id="leaveBtn">Leave the race</button>
+  </div>
+</dialog>
+
+<dialog id="result" class="sheet result">
+  <h2 id="resultTitle"></h2>
+  <ol id="resultList"></ol>
+  <p id="resultWait" class="fine"></p>
+  <div class="row"><button type="button" class="btn main" id="nextBtn">Race again</button><button type="button" class="btn" id="resultChange">Change the race</button></div>
+  <button type="button" class="link" id="resultLeave">Leave the race</button>
+</dialog>
+
+<dialog id="help" class="sheet">
+  <h2 tabindex="-1" autofocus>How to drive</h2>
+  <h3>Steer and brake</h3>
+  <p>You speed up by yourself. Hold the arrows to steer, and brake before the tight bends, where the red and white boards are. On a keyboard, use the arrow keys or A, D and S.</p>
+  <h3>Stay on the tar</h3>
+  <p>The red earth beside the road slows you down and slides more. The black and white blocks don't move.</p>
+  <h3>Tuck in behind</h3>
+  <p>Sit close behind someone and you're out of the wind, so you go a little faster. Use it to pull past.</p>
+  <h3>Car or auto</h3>
+  <p>Cars win the long stretches. Autos pull away quicker and turn tighter. Over a lap they come out close.</p>
+  <h3>Racing again</h3>
+  <p>Whoever came last starts in front next time. If someone drops off, the race goes on, and they can come back through the same link.</p>
+  <button type="button" class="btn main" data-close>Got it</button>
+</dialog>
+
+<div class="toast" id="toast" role="status"></div>
+<noscript>Hill Race needs JavaScript to run.</noscript>
+<script type="module" src="js/main.js?r=1"></script>
+</body>
+</html>

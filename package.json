@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test carroms/tests/*.test.mjs",
+    "test": "node --test carroms/tests/*.test.mjs race/tests/*.test.mjs",
     "start": "npx http-server -c-1 -p 8080 ."
   }
 }
