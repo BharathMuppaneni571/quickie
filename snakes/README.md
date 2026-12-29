@@ -2,20 +2,22 @@
 
 **Play it now: [bharathmuppaneni571.github.io/quickie/snakes](https://bharathmuppaneni571.github.io/quickie/snakes/)**
 
-Snakes and Ladders for two to four, phone to phone, on one shared phone, or against the computer. People and computers can also share a board, up to four in all. One of the games in [Quickie](../README.md).
+Vaikuntapali, the old Indian Snakes and Ladders of 132 squares, for two to four, phone to phone, on one shared phone, or against the computer. People and computers can also share a board, up to four in all. One of the games in [Quickie](../README.md).
 
-- Eight bamboo ladders and eight snakes, each drawn from a real Indian species: spectacled cobra, common krait, banded krait, Russell's viper, rock python, green vine snake, checkered keelback and ornate flying snake. They breathe, look about and taste the air.
+- 132 painted tiles, each with its own small picture that moves: a lamp flickers, a boat rocks, a wheel turns. All of them are our own drawings.
+- Ten cane ladders that start on virtues and end in the worlds above, and nine snakes, black mambas and Indian cobras, that lie on faults.
 - A six throws again.
-- Reaching 100 needs the exact number, unless you choose otherwise.
+- Everyone picks their own colour, and no two share one.
+- Reaching 132, just below Vaikuntam, needs the exact number, unless you choose otherwise.
 
 ## How it works
 
-The board, pieces and floor are built in code with [three.js](https://threejs.org): there are no models or textures to download. Whoever made the link keeps the game: their phone throws the die, checks every move against the rules and tells the others. If someone drops off, the game plays their turns until they come back through the same link.
+The board, pieces and floor are built in code with [three.js](https://threejs.org). The painted face is one picture (`img/board/base.webp`); the parts that move are cut from a second one (`sheet.webp`), and `parts.json` says where each sits and how it swings, turns, slides or swells. They are all drawn in one go, so the moving pictures cost the phone very little. Whoever made the link keeps the game: their phone throws the die, checks every move against the rules and tells the others. If someone drops off, the game plays their turns until they come back through the same link.
 
 | File | What it does |
 | --- | --- |
 | `js/rules.js` | The rules, and checks on what other phones send |
-| `js/board.js` | The painted squares, the ladders, and climbing and sliding |
+| `js/board.js` | The painted tiles and their moving parts, the ladders, and climbing and sliding |
 | `js/snake.js` | The snakes: bodies, skins and movement |
 | `js/main.js` | The words and options for this game |
 | `../shared/board/party.js` | The lobby, turns, and playing by link |

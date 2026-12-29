@@ -10,8 +10,8 @@ const TAU = Math.PI * 2, run = (a, b) => Array.from({ length: Math.abs(b - a) + 
 export const TRACK = [...run(1, 5).map((x) => [x, 6]), ...run(5, 0).map((y) => [6, y]), [7, 0], ...run(0, 5).map((y) => [8, y]), ...run(9, 14).map((x) => [x, 6]), [14, 7], ...run(14, 9).map((x) => [x, 8]), ...run(9, 14).map((y) => [8, y]), [7, 14], ...run(14, 9).map((y) => [6, y]), ...run(5, 0).map((x) => [x, 8]), [0, 7], [0, 6]];
 const LANE = [run(1, 5).map((x) => [x, 7]), run(1, 5).map((y) => [7, y]), run(13, 9).map((x) => [x, 7]), run(13, 9).map((y) => [7, y])];
 const YARD = [[0, 0], [9, 0], [9, 9], [0, 9]], SEATS = [[1.75, 1.75], [3.25, 1.75], [1.75, 3.25], [3.25, 3.25]], INWARD = [[-1, 0], [0, -1], [1, 0], [0, 1]];
-/** Enamel for each seat, and by corner: far left, far right, near right, near left. */
-const ENAMEL = ['#b3151f', '#e8a30c', '#0e7a3c', '#1450a8'], PAINT = [0, 1, 2, 3].map((c) => ENAMEL[CORNER.indexOf(c)]);
+/** The four enamels: red, yellow, green, blue. Each corner takes the colour of whoever plays from it. */
+const ENAMEL = ['#b3151f', '#e8a30c', '#0e7a3c', '#1450a8'];
 // Heights from the bottom of the frame: the bed, the bottom of a yard, the top of the tiles.
 const FLOOR = 1.45, BOWL = FLOOR + 0.055, FACE = FLOOR + 0.2, WIDE = 18.4;
 
@@ -83,7 +83,7 @@ function materials() {
   return {
     stone: giving(polish({ map: L.stone, normalMap: L['stone-n'], roughness: 0.32, clearcoat: 0.8, clearcoatRoughness: 0.12, color: L.stone ? '#fff' : '#efe2c6', ...shade })),
     ivory: giving(new THREE.MeshStandardMaterial({ color: '#fbf1dc', roughness: 0.3 })), brass: giving(brass.clone()), rose: wood, ebony: new THREE.MeshStandardMaterial({ color: '#0d0806', roughness: 0.7 }),
-    ...Object.fromEntries(PAINT.map((c, i) => [`glaze${i}`, giving(polish({ color: c, roughness: 0.32, clearcoatRoughness: 0.06, ...shade }))])),
+    ...Object.fromEntries([0, 1, 2, 3].map((i) => [`glaze${i}`, giving(polish({ color: ENAMEL[CORNER.indexOf(i)], roughness: 0.32, clearcoatRoughness: 0.06, ...shade }))])),
   };
 }
 
@@ -91,10 +91,10 @@ function materials() {
 
 const PAWN = round([[0, 0], [0.41, 0, 0.02], [0.43, 0.09, 0.05], [0.37, 0.2, 0.06], [0.24, 0.32, 0.1], [0.155, 0.62, 0.15], [0.175, 0.76]], 6), COLLAR = round([[0.1, 0.74], [0.285, 0.755, 0.03], [0.285, 0.825, 0.03], [0.1, 0.84]], 4), FOOT = round([[0.36, 0], [0.445, 0, 0.015], [0.445, 0.055, 0.02], [0.36, 0.06]], 2);
 let pawn = null; const skins = [];
-function makePiece(seat) {
+function makePiece(dye) {
   pawn ||= { body: fuse([[turned(PAWN, 40)], [new THREE.SphereGeometry(0.245, 32, 20), 0, 1.03, 0]]), trim: fuse([[turned(COLLAR, 40)], [turned(FOOT, 40)]]) };
-  skins[seat] ||= polish({ map: looks[`pawn${seat}`], color: looks[`pawn${seat}`] ? '#fff' : ENAMEL[seat], roughness: 0.34, clearcoatRoughness: 0.04 });
-  const m = mesh(pawn.body, skins[seat]); m.add(mesh(pawn.trim, brass), grounding(1.35)); return m;
+  skins[dye] ||= polish({ map: looks[`pawn${dye}`], color: looks[`pawn${dye}`] ? '#fff' : ENAMEL[dye], roughness: 0.34, clearcoatRoughness: 0.04 });
+  const m = mesh(pawn.body, skins[dye]); m.add(mesh(pawn.trim, brass), grounding(1.35)); return m;
 }
 
 /* ---------- places ---------- */
@@ -111,8 +111,10 @@ export const board = {
   half: 8.12, deck: true, tip: 78, die: 1.5, piece: 1.16, film: 1, ring: '#ffe9b8', where, makePiece, makeDie,
   async fetch() { const [own, tray] = await Promise.all([pictures(new URL('../img/look/', import.meta.url).href, ['stone', 'stone-n', 'walnut', 'walnut-n', 'pawn0', 'pawn1', 'pawn2', 'pawn3', 'board-ao']), trayLooks()]); looks = { ...own, ...tray }; },
   room: (gl) => studio(gl, { sun: [-6, 7.8, -5], reach: 17 }),
+  /** The corners in the players' colours. */
+  paint(view, dyes) { for (let i = 0; i < 4; i++) this.glaze[i].color.set(ENAMEL[dyes[CORNER.indexOf(i)]]); },
   build(view) {
-    const M = materials(), g = view.group; view.face = FACE; view.high = FLOOR + 0.42;
+    const M = materials(), g = view.group; view.face = FACE; view.high = FLOOR + 0.42; this.glaze = [0, 1, 2, 3].map((i) => M[`glaze${i}`]);
     for (const [k, shape] of Object.entries(carve())) { const o = mesh(shape, M[k]); o.castShadow = k === 'rose' || k.startsWith('glaze') || k === 'stone'; o.userData.shade = 'take'; g.add(o); }
     // The table, and the shade that gathers where the board stands on it.
     const r = rng(9), top = mesh(planks(90, 9, 6.7, r), new THREE.MeshStandardMaterial({ map: looks.walnut, normalMap: looks['walnut-n'], color: looks.walnut ? '#fff' : '#2a160c', roughness: 0.5, envMapIntensity: 0.55 })); top.castShadow = false; view.scene.add(top);
@@ -132,7 +134,7 @@ export const board = {
     const { seat, piece, from, to, out } = ev, key = `${seat}:${piece}`, on = square(seat, to);
     this.guards(view, before, { but: key });
     await view.hop(key, from < 0 ? [where(seat, piece, 0)] : run(from + 1, to).map((at) => where(seat, piece, at)));
-    if (SAFE.includes(on)) { view.sound.guard(); this.guards(view, after, { struck: on }); badge(view, seat, where(seat, piece, to)); await view.tween(380, () => {}); }
+    if (SAFE.includes(on)) { view.sound.guard(); this.guards(view, after, { struck: on }); badge(view, view.dyes[seat], where(seat, piece, to)); await view.tween(380, () => {}); }
     if (out.length) { view.sound.thud(); navigator.vibrate?.(40); await Promise.all(out.map(([s, i]) => goBack(view, s, i, before.at[s][i]))); view.sound.tap(); }
     if (to === HOME) { view.sound.home(); const w = where(seat, piece, HOME); view.sparkle({ x: w.x, y: FACE, z: w.z }); }
   },
@@ -179,14 +181,14 @@ function raise(view, m, size, struck) {
 }
 const badges = [];
 /** A little shield in the player's colour, with a star, that pops up over the piece and fades. */
-function badge(view, seat, at) {
-  badges[seat] ||= (() => {
+function badge(view, dye, at) {
+  badges[dye] ||= (() => {
     const c = document.createElement('canvas'); c.width = c.height = 160; const q = c.getContext('2d'), form = () => { q.beginPath(); q.moveTo(80, 12); q.quadraticCurveTo(108, 32, 140, 32); q.quadraticCurveTo(144, 112, 80, 150); q.quadraticCurveTo(16, 112, 20, 32); q.quadraticCurveTo(52, 32, 80, 12); q.closePath(); };
-    form(); q.fillStyle = ENAMEL[seat]; q.fill(); q.lineJoin = 'round'; q.lineWidth = 15; q.strokeStyle = '#3a1d0a'; q.stroke(); q.lineWidth = 9; q.strokeStyle = '#ffdf8f'; q.stroke();
+    form(); q.fillStyle = ENAMEL[dye]; q.fill(); q.lineJoin = 'round'; q.lineWidth = 15; q.strokeStyle = '#3a1d0a'; q.stroke(); q.lineWidth = 9; q.strokeStyle = '#ffdf8f'; q.stroke();
     q.beginPath(); for (let i = 0; i < 10; i++) { const a = i / 10 * TAU - Math.PI / 2, d = i % 2 ? 15 : 35; q[i ? 'lineTo' : 'moveTo'](80 + Math.cos(a) * d, 78 + Math.sin(a) * d); } q.closePath(); q.fillStyle = '#fff6dc'; q.fill();
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   })();
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: badges[seat], transparent: true, depthTest: false, toneMapped: false })), still = view.calm; s.renderOrder = 6; view.group.add(s);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: badges[dye], transparent: true, depthTest: false, toneMapped: false })), still = view.calm; s.renderOrder = 6; view.group.add(s);
   view.tween(1050, (t) => {
     const e = Math.min(1, t / 0.3), k = still ? 1 : 1 + 2.7 * (e - 1) ** 3 + 1.7 * (e - 1) ** 2;
     s.scale.setScalar(Math.max(0.001, 1.35 * k)); s.position.set(at.x, FACE + (still ? 2.4 : 1.5 + 0.9 * e * (2 - e) + t * 0.25), at.z); s.material.opacity = t > 0.7 ? (1 - t) / 0.3 : 1; if (t === 1) { view.group.remove(s); s.material.dispose(); }
@@ -208,7 +210,7 @@ async function goBack(view, seat, piece, at) {
       m.rotation.set((b.z - a.z) * 0.22, 0, -(b.x - a.x) * 0.22);         // it leans the way it is dragged
     } else { const h = Math.min(1, (ms - whole) / HOP), k = h * h * (3 - 2 * h), w = way[n]; m.rotation.set(0, 0, 0); m.position.set(w.x + (end.x - w.x) * k, FACE + (end.y - FACE) * k + Math.sin(h * Math.PI) * 1.9, w.z + (end.z - w.z) * k); m.scale.setScalar(size); }
     // Each tile sinks as the piece comes onto it, then springs up past its place and settles.
-    way.forEach((w, j) => { const age = (ms - j * pace) / GIVE; if (age >= 0 && age < 1.3) press(w.x, w.z, age >= 1 ? 0 : age < 0.22 ? age / 0.22 : Math.cos((age - 0.22) / 0.78 * Math.PI * 1.5) * (1 - age) ** 0.7, ENAMEL[seat]); });
+    way.forEach((w, j) => { const age = (ms - j * pace) / GIVE; if (age >= 0 && age < 1.3) press(w.x, w.z, age >= 1 ? 0 : age < 0.22 ? age / 0.22 : Math.cos((age - 0.22) / 0.78 * Math.PI * 1.5) * (1 - age) ** 0.7, ENAMEL[view.dyes[seat]]); });
     if (i > last && ms < whole) { last = i; if (pace > 40 || i % 2) view.sound.back(i / n); }
     if (t === 1) { m.position.copy(end); for (const w of way) press(w.x, w.z, 0); }
   });

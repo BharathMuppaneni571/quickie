@@ -10,7 +10,7 @@ const DETAIL = [{ ratio: 1.25, shadow: 0 }, { ratio: 1.6, shadow: 1024 }, { rati
 export class View {
   /** set: { half, die, piece, floor, tile, sun, build(view), where(seat, piece, at, g), path(ev, before), turnFor(seat) } */
   constructor(holder, set, sound, detail) {
-    Object.assign(this, { holder, set, sound, level: detail ?? 2, calm: still.matches, moves: [], pieces: new Map(), marks: [], can: [], dirty: true, slow: 0 });
+    Object.assign(this, { holder, set, sound, level: detail ?? 2, calm: still.matches, moves: [], pieces: new Map(), marks: [], can: [], dirty: true, slow: 0, dyes: [0, 1, 2, 3] });
     new ResizeObserver(() => this.resize()).observe(holder);
   }
 
@@ -42,9 +42,12 @@ export class View {
     const W = this.holder.clientWidth, H = this.holder.clientHeight; if (!W || !H || !this.cam) return;
     this.gl.setSize(W, H); const c = this.cam, S = this.set.half, land = W > H * 1.1, css = getComputedStyle(this.holder), px = (n) => parseFloat(css.getPropertyValue(n)) || 0;
     const safe = { t: px('--st'), b: px('--sb'), l: px('--sl'), r: px('--sr') };
-    let box, tight = false;
+    let box, tight = false, brief = false;
     if (land) { const side = clamp(W * 0.2, 104, 236); box = { x: side + safe.l, y: 6 + safe.t, w: W - side * 2 - safe.l - safe.r, h: H - 12 - safe.t - safe.b }; } else {
-      const deck = this.set.deck, head = (deck ? 50 : 54) + safe.t, chip = H < 560 ? 44 : deck ? 48 : 56, want = Math.min(W - 6, (H - head - chip * 2) * 1.1) * 0.9; let low = deck ? 78 : 178; tight = !deck && H - head - chip * 2 - low - safe.b < want; if (tight) low = 40;
+      const deck = this.set.deck, chip = deck ? 48 : H < 560 ? 44 : 56;
+      // A tall board on a short screen: the names move up beside the menu, where the title was.
+      brief = !!deck && H - 50 - chip * 2 - 100 - safe.t - safe.b < (W - 6) * (this.set.deep || S) / S;
+      const head = (brief ? 6 : deck ? 50 : 54) + safe.t, want = Math.min(W - 6, (H - head - chip * 2) * 1.1) * 0.9; let low = deck ? 100 : 178; tight = !deck && H - head - chip * 2 - low - safe.b < want; if (tight) low = 40;
       box = { x: 3, y: head + chip, w: W - 6, h: H - head - chip * 2 - low - safe.b };
     }
     const tip = this.set.deck ? (land ? 72 : this.set.tip || 82) : land ? (H < 520 ? 56 : 50) : 68; c.fov = this.set.deck ? 24 : land ? 34 : 44; c.aspect = W / H;
@@ -59,7 +62,7 @@ export class View {
     const span = () => { const l = this.screen(this.dieAt), r = this.screen(p.copy(this.dieAt).setX(this.dieAt.x + this.set.die)); return Math.abs(r.x - l.x); }; this.dieSize = this.set.die * Math.min(1.5, Math.max(1, 40 / span())) * (tight ? 0.9 : 1); this.die.scale.setScalar(this.dieSize);
     if (!this.moves.some((m) => m.die)) this.restDie();
     for (const [k, v] of Object.entries({ '--bl': edge.l, '--br': W - edge.r, '--bt': edge.t, '--bb': edge.b, '--dx': die[0], '--dy': die[1] })) this.holder.parentElement.style.setProperty(k, `${Math.round(v)}px`);
-    Object.assign(this.holder.parentElement.dataset, { shape: land ? 'land' : tight ? 'tight' : 'tall', deck: this.set.deck ? 'yes' : 'no' });
+    Object.assign(this.holder.parentElement.dataset, { shape: land ? 'land' : tight ? 'tight' : 'tall', deck: this.set.deck ? 'yes' : 'no', brief: brief ? 'yes' : 'no' });
     this.set.placed?.(this); if (!this.moves.some((m) => m.die)) this.restDie(); this.dirty = true; this.onPlaced?.();
   }
   floorAt(x, y) { const W = this.holder.clientWidth, H = this.holder.clientHeight, a = new V(x / W * 2 - 1, 1 - y / H * 2, 0.5).unproject(this.cam), o = this.cam.position; a.sub(o); return a.multiplyScalar(-o.y / a.y).add(o); }
@@ -98,8 +101,8 @@ export class View {
   /** Put everything where this game has it, at once. */
   lay(g) {
     this.hurry(); this.g = g; this.group.rotation.y = this.set.turnFor?.(this.seat) ?? 0;
-    const want = new Set();
-    for (const s of g.seats) [g.at[s]].flat().forEach((_, i) => { const k = `${s}:${i}`; want.add(k); if (!this.pieces.has(k)) { const m = this.set.makePiece?.(s) || makePiece(COLOURS[s]); this.group.add(m); this.pieces.set(k, m); } });
+    this.set.paint?.(this, this.dyes); const want = new Set();
+    for (const s of g.seats) [g.at[s]].flat().forEach((_, i) => { const k = `${s}:${i}`; want.add(k); const dye = this.dyes[s], old = this.pieces.get(k); if (old && old.dye !== dye) { this.group.remove(old); this.pieces.delete(k); } if (!this.pieces.has(k)) { const m = this.set.makePiece?.(dye) || makePiece(COLOURS[dye]); m.dye = dye; this.group.add(m); this.pieces.set(k, m); } });
     for (const [k, m] of this.pieces) if (!want.has(k)) { this.group.remove(m); m.geometry.dispose(); this.pieces.delete(k); }
     for (const [k, p] of this.spots(g)) { const m = this.pieces.get(k); m.position.copy(p.v); m.scale.setScalar(p.s); }
     if (g.die) { this.sat = showing(g.die, 0.5); this.restDie(); }
@@ -147,7 +150,7 @@ export class View {
   get low() { return this.set.under?.(this) || 0; }
   restDie() { this.sat ||= showing(6, 0.5); this.die.quaternion.copy(this.sat); this.die.position.copy(this.dieAt).setY(this.low + resting(this.sat, this.dieSize)); this.dirty = true; }
   /** Whose die it is, for a set that shows it. Between turns it is 'nobody'. */
-  owned(seat) { if (this.whose === seat || !this.die) return; this.whose = seat; this.set.owner?.(this, seat); this.dirty = true; }
+  owned(seat) { const who = this.dyes[seat] ?? seat; if (this.whose === who || !this.die) return; this.whose = who; this.set.owner?.(this, who); this.dirty = true; }
   /** Held in the hand: it leaps and tumbles until it is let go. 'go' keeps it in the air until the throw comes. */
   shake(on) {
     if (on === true) { if (!this.shaken) this.shaken = { at: performance.now(), knock: 0, spin: new V(1, 0.4, 0.2), q: this.die.quaternion.clone(), free: 0 }; }
@@ -186,7 +189,7 @@ export class View {
     for (const c of this.can) { c.mesh.position.y = c.home.y; this.group.remove(c.ring); c.ring.geometry.dispose(); c.ring.material.dispose(); } this.can = []; this.onPick = null; this.dirty = true;
     if (!list) return;
     this.can = list.map(({ key, to }) => {
-      const mesh = this.pieces.get(key), seat = Number(key[0]), ring = flat(1, new THREE.MeshBasicMaterial({ color: this.set.ring || COLOURS[seat].dark, transparent: true, depthWrite: false }), 0);
+      const mesh = this.pieces.get(key), seat = Number(key[0]), ring = flat(1, new THREE.MeshBasicMaterial({ color: this.set.ring || COLOURS[this.dyes[seat]].dark, transparent: true, depthWrite: false }), 0);
       ring.geometry.dispose(); ring.geometry = new THREE.RingGeometry(0.3, 0.44, 36); ring.position.set(to.x, (to.y ?? this.face) + 0.015, to.z); ring.renderOrder = 3; this.group.add(ring); return { key, mesh, ring, home: mesh.position.clone() };
     });
     this.onPick = onPick;

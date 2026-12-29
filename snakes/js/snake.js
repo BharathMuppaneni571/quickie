@@ -8,11 +8,13 @@ const ease = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (
 
 /** T: half the width of the body; head: [half width, length]; lift: how high the head is held; hood: how far it spreads. */
 export const KINDS = {
-  mamba: { T: 0.122, head: [0.128, 0.56], lift: 0.22, back: 0.72, swing: 0.62, eye: '#3a2a16', plain: '#45443d' },
-  naja: { T: 0.145, head: [0.142, 0.44], lift: 0.34, back: 1.4, swing: 0.52, hood: 0.23, eye: '#8a5a18', plain: '#7a5230' },
+  mamba: { T: 0.09, head: [0.098, 0.44], lift: 0.22, back: 0.72, swing: 0.62, eye: '#3a2a16', plain: '#45443d' },
+  naja: { T: 0.112, head: [0.112, 0.36], lift: 0.3, back: 1.1, swing: 0.52, hood: 0.165, eye: '#8a5a18', plain: '#7a5230' },
 };
 /** One for each snake on the board: its kind, which way it looks (0 is to the near side), and how many bends it lies in. */
-export const NEST = [['mamba', -0.9, 3], ['naja', 2.45, 2], ['mamba', -0.6, 3], ['mamba', 0.9, 3], ['naja', 2.6, 2], ['mamba', -0.8, 3, 0.70], ['naja', -2.5, 2], ['naja', 2.7, 2]];
+export const NEST = [['mamba', 1.78, 2, 0.66], ['mamba', -3.07, 2, 0.62], ['mamba', 1.7, 3, 0.58], ['naja', -1.3, 2, 0.65], ['naja', -1.98, 2, 0.35], ['mamba', -1.8, 2, 0.42], ['naja', 1.53, 3, 0.55, 1.45], ['mamba', -1.49, 2, 0.43], ['mamba', 2.05, 2, 0.4]];
+/** How far from the middle of the board a snake may lie, each way. */
+const EDGE = [5.2, -4.9, 6.6];
 
 /* ---------- the head ---------- */
 
@@ -88,11 +90,11 @@ let eyes = null; const parts = () => (eyes ||= { ball: new THREE.SphereGeometry(
 export class Snake {
   /** from and to: { x, z } of its head and tail; rise(x, z, half) is the height of whatever lies there for it to rest on. */
   constructor(from, to, i, looks, rise = () => 0) {
-    const [kind, look, turns, wide] = NEST[i], K = this.K = KINDS[kind], r = rng(i * 77 + 5), [hw, hl] = K.head, A = new V(from.x, 0, from.z), B = new V(to.x, 0, to.z), f = new V(Math.sin(look), 0, Math.cos(look)), start = A.clone().addScaledVector(f, -K.back), way = B.clone().sub(start), side = new V(-way.z, 0, way.x).normalize(); this.group = new THREE.Group();
+    const [kind, look, turns, wide, big = 1] = NEST[i], base = KINDS[kind], K = this.K = { ...base, T: base.T * big, head: base.head.map((v) => v * big), lift: base.lift * big, back: base.back * big, hood: base.hood && base.hood * big }, r = rng(i * 77 + 5), [hw, hl] = K.head, A = new V(from.x, 0, from.z), B = new V(to.x, 0, to.z), f = new V(Math.sin(look), 0, Math.cos(look)), start = A.clone().addScaledVector(f, -K.back), way = B.clone().sub(start), side = new V(-way.z, 0, way.x).normalize(); this.group = new THREE.Group();
     // How it lies: straight back from the head, then wide, uneven bends that tighten to a curled tail.
     const key = [A.clone().addScaledVector(f, hl * 0.46), A.clone().addScaledVector(f, -0.1), start.clone()], first = Math.sign(side.dot(f)) || 1;
     for (let k = 0; k < turns; k++) { const t = (k + 0.55) / (turns + 0.25), g = (wide || K.swing) * (1 - 0.25 * t) * (0.92 + 0.16 * r()); key.push(start.clone().addScaledVector(way, t).addScaledVector(side, (k % 2 ? 1 : -1) * first * g)); }
-    key.push(B.clone().addScaledVector(side, (turns % 2 ? 1 : -1) * first * 0.16).addScaledVector(way.clone().normalize(), -0.12), B.clone()); for (const p of key) { p.x = clamp(p.x, -4.62, 4.62); p.z = clamp(p.z, -4.62, 4.62); }
+    key.push(B.clone().addScaledVector(side, (turns % 2 ? 1 : -1) * first * 0.16).addScaledVector(way.clone().normalize(), -0.12), B.clone()); for (const p of key) { p.x = clamp(p.x, -EDGE[0], EDGE[0]); p.z = clamp(p.z, EDGE[1], EDGE[2]); }
     let P = new THREE.CatmullRomCurve3(key, false, 'centripetal').getSpacedPoints(150); for (let q = 0; q < (K.hood ? 24 : 26); q++) P = P.map((p, k) => (k < 9 || k === 150 ? p : P[k - 1].clone().add(P[k + 1]).multiplyScalar(0.5).lerp(p, 0.3)));
     this.spine = new THREE.CatmullRomCurve3(P, false, 'centripetal'); this.spine.arcLengthDivisions = 400; const L = this.long = this.spine.getLength();
     this.moves = { uTime: { value: 0 }, uLong: { value: L }, uPhase: { value: r() * 9 }, uLook: { value: 0 }, uLift: { value: 0.02 }, uStir: { value: 1 }, uReach: { value: K.hood ? 1.9 : 1.3 } }; this.phase = r() * 20;
@@ -115,7 +117,7 @@ export class Snake {
     this.body = new THREE.Mesh(g, moving(new THREE.MeshStandardMaterial(dull(looks, kind)), this.moves)); this.body.customDepthMaterial = moving(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), this.moves);
 
     // The head, with its eyes set in it, and a forked tongue that comes and goes.
-    const made = heads[kind] ||= (() => { const n = this.girth(s0), h = sculpt(headShape(hw, hl, n.w, n.h), [-hw * 1.35, -hw, -0.07], [hw * 1.35, hw * 1.2, hl + 0.04], hw * 0.085), Q = h.attributes.position, U = []; for (let k = 0; k < Q.count; k++) U.push(clamp((hl - Q.getZ(k)) / SKIN), ((Math.atan2(Q.getY(k), Q.getX(k)) + Math.PI / 2) / TAU + 1) % 1); h.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); return { shape: h, skin: new THREE.MeshStandardMaterial(dull(looks, kind)) }; })();
+    const made = heads[kind + big] ||= (() => { const n = this.girth(s0), h = sculpt(headShape(hw, hl, n.w, n.h), [-hw * 1.35, -hw, -0.07], [hw * 1.35, hw * 1.2, hl + 0.04], hw * 0.085), Q = h.attributes.position, U = []; for (let k = 0; k < Q.count; k++) U.push(clamp((hl - Q.getZ(k)) / SKIN), ((Math.atan2(Q.getY(k), Q.getX(k)) + Math.PI / 2) / TAU + 1) % 1); h.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); return { shape: h, skin: new THREE.MeshStandardMaterial(dull(looks, kind)) }; })();
     this.head = new THREE.Group(); const skull = new THREE.Mesh(made.shape, made.skin); this.head.add(skull); this.group.add(this.body, this.head);
     for (const o of [this.body, skull]) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; }
     const { ball, fork } = parts();

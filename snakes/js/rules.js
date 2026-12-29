@@ -1,8 +1,8 @@
 // The rules of Snakes and Ladders. A game is plain data, so the same steps give the same game on every phone.
 
-export const LAST = 100;
-export const LADDERS = [[3, 22], [8, 30], [16, 47], [28, 55], [36, 64], [51, 73], [62, 81], [71, 92]];
-export const SNAKES = [[26, 7], [39, 18], [49, 12], [58, 41], [67, 35], [84, 57], [94, 69], [98, 63]];
+export const LAST = 132;
+export const LADDERS = [[16, 28], [19, 40], [30, 58], [41, 62], [52, 73], [63, 83], [65, 105], [74, 97], [79, 101], [87, 114]];
+export const SNAKES = [[26, 3], [47, 25], [55, 12], [61, 38], [75, 10], [110, 88], [106, 1], [117, 95], [121, 99]];
 export const LEADS = new Map([...LADDERS, ...SNAKES]);
 export const validOpts = (o) => !!o && (o.finish === 'exact' || o.finish === 'any');
 

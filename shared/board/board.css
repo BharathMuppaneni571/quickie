@@ -223,6 +223,19 @@ fieldset input:checked + span { background: var(--ground); border-color: var(--g
 fieldset input:focus-visible + span { outline: 3px solid var(--marigold); outline-offset: 2px; }
 fieldset input:disabled { cursor: default; }
 fieldset input:disabled + span { opacity: 0.4; }
+/* Choosing a colour: four dots, mine ringed. Somebody else's is faded. */
+.dyefield { margin-bottom: 14px; display: grid; gap: 6px; }
+.dyes { display: flex; align-items: center; gap: 4px; }
+.dyes[hidden] { display: none; }
+.dyes > span { flex: 1; font-weight: 600; }
+.dyes label, .dyes button { position: relative; width: 48px; height: 48px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; }
+.dyes input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.dyes i { width: 32px; height: 32px; border-radius: 50%; box-shadow: inset 0 -4px 7px rgba(0, 0, 0, 0.35), inset 0 3px 5px rgba(255, 255, 255, 0.35); pointer-events: none; }
+.dyes input:checked + i, .dyes button[aria-pressed="true"] i { box-shadow: inset 0 -4px 7px rgba(0, 0, 0, 0.35), inset 0 3px 5px rgba(255, 255, 255, 0.35), 0 0 0 3px var(--ground), 0 0 0 6px var(--chalk); }
+.dyes input:focus-visible + i { outline: 3px solid var(--marigold); outline-offset: 7px; }
+.dyes input:disabled + i, .dyes button:disabled i { opacity: 0.22; }
+.dyes button:disabled { cursor: default; }
+.words .dyes { margin-bottom: 10px; }
 .sheet .row { margin-top: 20px; }
 .sheet:has(.stay) { scroll-padding-bottom: 96px; }
 .sheet .row.stay { position: sticky; bottom: calc(-22px - var(--safe-b)); margin: 6px -22px calc(-22px - var(--safe-b)); padding: 12px 22px calc(14px + var(--safe-b)); background: var(--chalk); border-top: 1px solid var(--hair); }
@@ -265,4 +278,9 @@ fieldset input:disabled + span { opacity: 0.4; }
 .play[data-deck="yes"]:not([data-shape="land"]) .die { width: 92px; height: 92px; margin: -46px 0 0 -46px; }
 .play[data-deck="yes"]:not([data-shape="land"]) .word { top: calc(var(--dy) + 48px); }
 .play[data-deck="yes"]:not([data-shape="land"]) .word b { font-size: 21px; }
-@media (max-width: 345px) { .play[data-deck="yes"]:not([data-shape="land"]) .chip { gap: 5px; font-size: 14px; --in: 6px; } .play[data-deck="yes"]:not([data-shape="land"]) .chip small { font-size: 12px; } .play[data-deck="yes"]:not([data-shape="land"]) .chip i { width: 24px; height: 24px; } }
+.play[data-brief="yes"] h1 { opacity: 0; }
+.play[data-brief="yes"]:not([data-shape="land"]) #c0 { max-width: calc(50vw - 38px); }
+.play[data-brief="yes"]:not([data-shape="land"]) #c1 { right: calc(60px + var(--safe-r)); max-width: calc(50vw - 38px); }
+.play[data-brief="yes"] .word { left: 6px; right: 6px; }
+.play[data-brief="yes"] .word small { font-size: 13px; }
+@media (max-width: 345px) { .play[data-brief="yes"] .word small { font-size: 12px; } .play[data-deck="yes"]:not([data-shape="land"]) .chip { gap: 5px; font-size: 14px; --in: 6px; } .play[data-deck="yes"]:not([data-shape="land"]) .chip small { font-size: 12px; } .play[data-deck="yes"]:not([data-shape="land"]) .chip i { width: 24px; height: 24px; } }

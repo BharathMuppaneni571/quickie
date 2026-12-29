@@ -10,8 +10,8 @@
   --rule: #7d6a50;
   --hair: rgba(255, 240, 214, 0.16);
   --quiet: #cdbba4;
-  --front-tall: url("../../snakes/img/front-tall.jpg");
-  --front-wide: url("../../snakes/img/front-wide.jpg");
+  --front-tall: url("../../snakes/img/front-tall.jpg?r=2");
+  --front-wide: url("../../snakes/img/front-wide.jpg?r=2");
 }
 
 /* The shade of the trees, closing in on the corners of the screen. */

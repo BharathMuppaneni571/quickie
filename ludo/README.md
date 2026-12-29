@@ -10,6 +10,7 @@ Ludo for two to four, phone to phone, on one shared phone, or against the comput
 - A shield stands over every safe square with a piece on it, and a piece that is sent back walks home the way it came.
 - Home needs the exact number. The first to bring every piece home wins, and the others play on for places.
 - The quick game has two pieces each, with one already out.
+- Everyone picks their own colour, and no two share one.
 
 ## How it works
 
