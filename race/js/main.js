@@ -218,11 +218,11 @@ const thumbs = new Map();
 function feel() { const v = [...thumbs.values()]; for (const k of ['left', 'right', 'brake']) { const on = v.includes(k) || keys.has(k); input[k] = on; } $('keyL').classList.toggle('on', input.left); $('keyR').classList.toggle('on', input.right); $('keyB').classList.toggle('on', input.brake); }
 /** One tap, and only when it is full. */
 const fire = () => { if (G.me && G.me.n >= 1 && G.homeAt === null) input.boost = true; };
+/** The key a thumb is on, or the nearest within 50 pixels. */
 function press(e) {
-  const r = $('race').getBoundingClientRect(), L = $('keyL').getBoundingClientRect(), K = $('keyR').getBoundingClientRect(), B = $('keyB').getBoundingClientRect(), mid = (L.right + K.left) / 2;
-  if (e.clientY < L.top - 60) return null;
-  if (e.clientX > B.left - 50 && e.clientX > r.width / 2) return 'brake';
-  return e.clientX < K.right + 50 ? (e.clientX < mid ? 'left' : 'right') : null;
+  if (e.clientY < $('keyL').getBoundingClientRect().top - 60) return null;
+  const [far, key] = [['left', 'keyL'], ['brake', 'keyB'], ['right', 'keyR']].map(([k, id]) => { const r = $(id).getBoundingClientRect(); return [Math.max(r.left - e.clientX, e.clientX - r.right, 0), k]; }).sort((p, q) => p[0] - q[0])[0];
+  return far < 50 ? key : null;
 }
 $('race').addEventListener('pointerdown', (e) => {
   if (e.target.closest('.menu-btn, .loading, dialog')) return;
