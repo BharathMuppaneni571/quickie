@@ -5,6 +5,7 @@
 A race for two to four, phone to phone, on a gravel road that climbs from a lakeside hamlet through pine hills, under snow peaks, and back. One of the games in [Quickie](../README.md).
 
 - Cars and autos: cars have the higher top speed, autos pull away and turn quicker, and a lap takes about the same in either.
+- Everyone picks their own colour from six, and no two share one.
 - Nitro: the ring round the bolt fills as you drive, quicker while you slide or sit behind someone. One tap burns all of it, and then it fills again.
 - Morning, monsoon, evening or snow, over one, three or five laps. The monsoon road has less grip.
 - Whoever came last starts in front in the next race.

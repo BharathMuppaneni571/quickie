@@ -14,10 +14,11 @@
 <link rel="icon" href="img/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script type="importmap">{"imports":{"./js/board.js":"./js/board.js?r=10","./js/draw.js":"./js/draw.js?r=11","./js/net.js":"./js/net.js?r=10","./js/physics.js":"./js/physics.js?r=10","./js/rules.js":"./js/rules.js?r=10","./js/sound.js":"./js/sound.js?r=10","./js/words.js":"./js/words.js?r=10","../shared/config.js":"../shared/config.js?r=1","../shared/link.js":"../shared/link.js?r=1"}}</script>
+<script type="importmap">{"imports":{"./js/board.js":"./js/board.js?r=10","./js/draw.js":"./js/draw.js?r=12","./js/net.js":"./js/net.js?r=10","./js/physics.js":"./js/physics.js?r=10","./js/rules.js":"./js/rules.js?r=10","./js/sound.js":"./js/sound.js?r=10","./js/words.js":"./js/words.js?r=10","../shared/colours.js":"../shared/colours.js?r=1","../shared/config.js":"../shared/config.js?r=1","../shared/link.js":"../shared/link.js?r=1"}}</script>
 <link rel="preload" href="../shared/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="modulepreload" href="../shared/vendor/trystero.js">
-<link rel="stylesheet" href="css/carroms.css?r=12">
+<link rel="stylesheet" href="css/carroms.css?r=13">
+<link rel="stylesheet" href="../shared/colours.css?r=1">
 <link rel="stylesheet" href="../shared/look.css?r=1">
 </head>
 <body data-screen="home">
@@ -45,6 +46,7 @@
       </div>
     </div>
     <div class="seats" id="lobbySeats" hidden></div>
+    <div id="lobbyDyes" hidden></div>
     <p class="wait" id="lobbyWait" role="status"></p>
     <div class="row begin">
       <button type="button" class="btn main" id="lobbyStart" hidden></button>
@@ -86,6 +88,7 @@
       <label class="field" id="name2Field"><span id="name2Label"></span><input id="name2" maxlength="16" autocomplete="off" enterkeyhint="done"></label>
       <label class="field" id="name3Field"><span id="name3Label"></span><input id="name3" maxlength="16" autocomplete="off" enterkeyhint="done"></label>
     </div>
+    <div id="dyeField" class="dyefield"></div>
     <fieldset id="seatingField"><legend>How you're sitting</legend>
       <label><input type="radio" name="seating" value="pass" checked><span>Passing the phone</span></label>
       <label><input type="radio" name="seating" value="flat"><span>Phone flat between us</span></label>
@@ -155,6 +158,6 @@
 
 <div class="toast" id="toast" role="status"></div>
 <noscript>Carroms needs JavaScript to run.</noscript>
-<script type="module" src="js/main.js?r=11"></script>
+<script type="module" src="js/main.js?r=12"></script>
 </body>
 </html>

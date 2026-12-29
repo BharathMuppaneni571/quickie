@@ -14,9 +14,10 @@
 <link rel="icon" href="img/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script type="importmap">{"imports":{"./js/drive.js":"./js/drive.js?r=3","./js/geo.js":"./js/geo.js?r=3","./js/ground.js":"./js/ground.js?r=3","./js/plants.js":"./js/plants.js?r=3","./js/race.js":"./js/race.js?r=3","./js/sky.js":"./js/sky.js?r=3","./js/sound.js":"./js/sound.js?r=3","./js/stage.js":"./js/stage.js?r=3","./js/town.js":"./js/town.js?r=3","./js/track.js":"./js/track.js?r=3","./js/vehicles.js":"./js/vehicles.js?r=3","./js/world.js":"./js/world.js?r=3","../shared/config.js":"../shared/config.js?r=1","../shared/link.js":"../shared/link.js?r=1","../shared/vendor/three.js":"../shared/vendor/three.js?r=4"}}</script>
+<script type="importmap">{"imports":{"./js/drive.js":"./js/drive.js?r=3","./js/geo.js":"./js/geo.js?r=3","./js/ground.js":"./js/ground.js?r=3","./js/plants.js":"./js/plants.js?r=3","./js/race.js":"./js/race.js?r=3","./js/sky.js":"./js/sky.js?r=3","./js/sound.js":"./js/sound.js?r=3","./js/stage.js":"./js/stage.js?r=4","./js/town.js":"./js/town.js?r=3","./js/track.js":"./js/track.js?r=3","./js/vehicles.js":"./js/vehicles.js?r=3","./js/world.js":"./js/world.js?r=3","../shared/colours.js":"../shared/colours.js?r=1","../shared/config.js":"../shared/config.js?r=1","../shared/link.js":"../shared/link.js?r=1","../shared/vendor/three.js":"../shared/vendor/three.js?r=4"}}</script>
 <link rel="preload" href="../shared/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/race.css?r=4">
+<link rel="stylesheet" href="css/race.css?r=5">
+<link rel="stylesheet" href="../shared/colours.css?r=1">
 <link rel="stylesheet" href="../shared/look.css?r=1">
 </head>
 <body data-screen="home">
@@ -36,6 +37,7 @@
     <h2 id="lobbyTitle"></h2>
     <p id="lobbyText"></p>
     <ul class="grid" id="lobbySeats"></ul>
+    <div id="lobbyDyes" hidden></div>
     <div class="row begin"><button type="button" class="btn main" id="lobbyStart" hidden></button><button type="button" class="btn" id="lobbyChange"></button></div>
     <div id="lobbyLink" class="sharelink" hidden>
       <output id="shareUrl"></output>
@@ -74,6 +76,7 @@
       <label><input type="radio" name="count" value="3"><span>Three</span></label>
       <label><input type="radio" name="count" value="4"><span>Four</span></label>
     </fieldset>
+    <div id="dyeField" class="dyefield"></div>
     <fieldset class="rides"><legend>What you'll drive</legend>
       <label><input type="radio" name="kind" value="car" checked><span><img src="img/car.jpg" alt="" width="480" height="300"><b>Car</b><small>Higher top speed</small></span></label>
       <label><input type="radio" name="kind" value="auto"><span><img src="img/auto.jpg" alt="" width="480" height="300"><b>Auto</b><small>Quicker to pull away and turn</small></span></label>
@@ -134,6 +137,6 @@
 
 <div class="toast" id="toast" role="status"></div>
 <noscript>Hill Race needs JavaScript to run.</noscript>
-<script type="module" src="js/main.js?r=4"></script>
+<script type="module" src="js/main.js?r=5"></script>
 </body>
 </html>

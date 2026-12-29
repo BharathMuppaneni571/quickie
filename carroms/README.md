@@ -10,6 +10,7 @@ Carrom for two or four, played in the browser. One player sends a link, the othe
 
 - **By link:** choose "Play friends by link", send the link, and keep the game open. A game for two starts as soon as your friend joins. For four, the same link works for everyone, and whoever made it presses Start (three is enough to begin). If a phone locks, reloads or loses signal, the game picks up where it was.
 - **On one phone:** pass the phone round and the board turns to each player. Two can also lay it flat and sit on opposite sides.
+- **Colours:** everyone picks their own from six, for their name and the ring on their striker. The rules still decide who plays white and black.
 
 | Game | Two players | Four players |
 | --- | --- | --- |

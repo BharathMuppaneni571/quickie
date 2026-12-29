@@ -127,6 +127,11 @@ h1 { font-size: clamp(68px, 23vw, 124px); font-weight: 800; letter-spacing: -0.0
 .seat, .others { padding: 5px 12px 6px; border-radius: 12px; background: var(--plate); box-shadow: var(--rimlight), var(--cast); }
 /* One line for each player: the name, the coins and the score. What to do next goes under mine. */
 .seat { width: 100%; max-width: 560px; display: grid; grid-template-columns: minmax(56px, auto) minmax(0, 1fr) auto; column-gap: 12px; align-items: center; transition: box-shadow 0.2s; }
+/* A player's own colour: a wash at the end of their panel, a dot by their name, and the ring on their striker. */
+.seat { background: linear-gradient(90deg, color-mix(in srgb, var(--who, transparent) 38%, transparent), transparent 34%), linear-gradient(270deg, color-mix(in srgb, var(--with, transparent) 38%, transparent), transparent 34%), var(--plate); }
+.dye { flex: none; display: inline-block; width: 11px; height: 11px; margin-right: 6px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(255, 240, 214, 0.75); }
+.who .dye { align-self: center; margin-left: 2px; }
+.rail .knob::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; border: 3px solid var(--who, transparent); }
 .seat.on { box-shadow: var(--rimlight), var(--cast), inset 0 0 0 2px var(--marigold); }
 .seat .who { display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 17px; line-height: 1.15; min-width: 0; max-width: 42vw; }
 .seat .who b { font-weight: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,0 +1,16 @@
+/* Choosing a colour: a row of dots, mine ringed. Somebody else's is faded. The ring takes the colour of the words. */
+.dyefield { margin-bottom: 14px; display: grid; gap: 6px; }
+.dyes { display: flex; align-items: center; gap: 2px; }
+.dyes > span { flex: 1; font-weight: 600; }
+.dyes label { position: relative; width: 48px; height: 48px; display: grid; place-items: center; flex: none; }
+.dyes input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.dyes i { width: 32px; height: 32px; border-radius: 50%; border: 0 solid transparent; box-shadow: inset 0 -4px 7px rgba(0, 0, 0, 0.35), inset 0 3px 5px rgba(255, 255, 255, 0.35); pointer-events: none; }
+.dyes input:checked + i { outline: 3px solid currentColor; outline-offset: 3px; }
+.dyes input:focus-visible + i { outline: 3px solid var(--marigold); outline-offset: 5px; }
+.dyes input:disabled + i { opacity: 0.22; }
+.dyes input:disabled { cursor: default; }
+/* Six colours on a phone: smaller dots, under their words when there is no room beside them. */
+.dyes:has(label:nth-of-type(5)) { flex-wrap: wrap; justify-content: space-between; }
+.dyes:has(label:nth-of-type(5)) > span { flex: 1 0 100%; }
+@media (min-width: 700px) { .dyes:has(label:nth-of-type(5)) { justify-content: flex-start; } }
+.words .dyes { margin-bottom: 10px; }

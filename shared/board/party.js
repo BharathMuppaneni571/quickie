@@ -1,6 +1,7 @@
 // Playing a board game together: the front page, the lobby, turns, and friends on other phones.
 // Whoever makes the link keeps the game. The others ask to throw or move; the host decides and tells everyone.
 
+import { areDyes, isDye, deal, showSwatches } from '../colours.js';
 import { Link, newCode, cleanName } from '../link.js';
 import { COLOURS } from './table.js';
 import { View } from './view.js';
@@ -28,12 +29,7 @@ export function play(game) {
   const net = { link: null, code: null, id: null, said: '', guests: [], peer: null, release: null };
   const isHost = () => G.seat === 0, keeps = () => G.mode !== 'online' || isHost();
   const validCpu = (n, count) => Number.isInteger(n) && n >= 0 && n + count <= SEATS, validBots = (a) => Array.isArray(a) && a.length < SEATS && a.every((s) => Number.isInteger(s) && s > 0 && s < SEATS);
-  const validDye = (n) => Number.isInteger(n) && n >= 0 && n < SEATS, validDyes = (a) => Array.isArray(a) && a.length === SEATS && a.every(validDye) && new Set(a).size === SEATS;
-  /** Everyone the colour they asked for, whoever comes first; the rest go to whoever is left. `asked` is a list of [seat, colour]. */
-  function deal(asked) {
-    const out = [null, null, null, null]; for (const [s, c] of asked) if (validDye(c) && !out.includes(c)) out[s] = c;
-    for (let s = 0; s < SEATS; s++) out[s] ??= [s, 0, 1, 2, 3].find((c) => !out.includes(c)); return out;
-  }
+  const validDye = (n) => isDye(n, SEATS), validDyes = (a) => areDyes(a, SEATS, SEATS);
   const validDyeList = (a) => Array.isArray(a) && a.length > 0 && a.length <= SEATS && a.every(validDye) && new Set(a).size === a.length;
   const colour = (seat) => COLOURS[G.dye[seat]];
   const validCount = (n) => Number.isInteger(n) && n >= 2 && n <= SEATS;
@@ -264,12 +260,7 @@ export function play(game) {
   /** The colour picker: a row for me, or one for each person when everybody plays on this phone. Taking somebody's colour gives them mine. */
   function dyeRows() {
     const many = dyes.length > 1, held = setupFor === 'change' && G.mode === 'online' ? others(0) : [];
-    $('dyeField').replaceChildren(...dyes.map((mine, i) => {
-      const row = document.createElement('div'), label = many ? `Player ${i + 1}` : 'Your colour'; row.className = 'dyes'; row.setAttribute('role', 'radiogroup'); row.setAttribute('aria-label', many ? `Colour for player ${i + 1}` : label);
-      const says = document.createElement('span'); says.textContent = label;
-      row.append(says, ...COLOURS.map((c, k) => { const l = document.createElement('label'), r = document.createElement('input'), dot = document.createElement('i'); r.type = 'radio'; r.name = `dye${i}`; r.value = k; r.checked = k === mine; r.disabled = held.includes(k); r.setAttribute('aria-label', c.name); dot.style.background = c.paint; r.addEventListener('change', () => { const was = dyes.indexOf(k); if (was >= 0) dyes[was] = dyes[i]; dyes[i] = k; dyeRows(); $('dyeField').querySelector(`[name=dye${i}][value="${k}"]`).focus(); }); l.append(r, dot); return l; }));
-      return row;
-    }));
+    showSwatches($('dyeField'), dyes.map((mine, i) => ({ label: many ? `Player ${i + 1}` : 'Your colour', name: `dye${i}`, colours: COLOURS, mine, closed: held, pick: (k) => { const was = dyes.indexOf(k); if (was >= 0) dyes[was] = dyes[i]; dyes[i] = k; dyeRows(); } })));
   }
   /** As many rows as there are people here, keeping what was picked. */
   function dyeFor(n) { while (dyes.length < n) dyes.push([0, 1, 2, 3].find((c) => !dyes.includes(c))); dyes.length = n; dyeRows(); }
@@ -303,7 +294,7 @@ export function play(game) {
     if (setupFor === 'host') host(name, dyes[0]); else if (setupFor === 'guest') join(name, dyes[0]);
     else if (setupFor === 'change' && G.mode === 'online') { while (net.guests.length >= G.count && net.guests.some((g) => !g.peer)) net.guests.splice(net.guests.findIndex((g) => !g.peer), 1); if (!others(0).includes(dyes[0])) net.wish = dyes[0]; tellTable(); }
     else {
-      if (setupFor !== 'change') Object.assign(G, { mode: setupFor, seat: 0, g: null }); G.dye = deal(dyes.map((c, i) => [i, c])); G.names = G.mode === 'solo' ? BOTS.with(0, 'You') : computers([0, 1, 2, 3].map((q) => colour(q).name), openSeats().bots);
+      if (setupFor !== 'change') Object.assign(G, { mode: setupFor, seat: 0, g: null }); G.dye = deal(dyes.map((c, i) => [i, c]), SEATS, SEATS); G.names = G.mode === 'solo' ? BOTS.with(0, 'You') : computers([0, 1, 2, 3].map((q) => colour(q).name), openSeats().bots);
       if (location.hash !== '#here') history.pushState(null, '', '#here'); start();
     }
   });
@@ -388,7 +379,7 @@ export function play(game) {
     Object.assign(g, { peer, name: cleanName(m.name) }); if (validDye(m.dye)) g.dye ??= m.dye; net.trouble = null; net.met = true; G.away = null; tellTable(); next();
   }
   /** Host: colours can change until a game is on. */
-  function dyeSeats() { if (!G.g || G.g.phase === 'over') G.dye = deal([[0, net.wish], ...net.guests.map((g) => [g.seat, g.dye])]); }
+  function dyeSeats() { if (!G.g || G.g.phase === 'over') G.dye = deal([[0, net.wish], ...net.guests.map((g) => [g.seat, g.dye])], SEATS, SEATS); }
   function nameSeats() {
     const names = ['', '', '', '']; for (let s = 0; s < SEATS; s++) { const g = net.guests.find((x) => x.seat === s); if (s && !g) { if (G.g?.seats.includes(s)) names[s] = G.names[s]; continue; } const base = (s === 0 ? net.said : g.name) || colour(s).name; let name = base; for (let i = 2; names.includes(name); i++) name = `${base} ${i}`; names[s] = name; }
     G.names = computers(names, G.g && G.g.phase !== 'over' ? G.bots : []);
@@ -428,8 +419,8 @@ export function play(game) {
       dot.style.background = colour(s).paint; who.textContent = bot ? computers([], bots)[s] : taken ? (s === G.seat ? `${G.names[s]} (you)` : G.names[s]) : 'Free';
       what.textContent = bot || (taken && G.here[s]) ? colour(s).name : taken ? 'Away' : ''; li.classList.toggle('in', !!(bot || (taken && G.here[s]))); li.append(dot, who, what); return li;
     }));
-    const gone = others(G.seat); $('lobbyDyes').hidden = !met || !!(G.g && G.g.phase !== 'over');
-    $('lobbyDyes').replaceChildren(...['Your colour'].map((t) => { const q = document.createElement('span'); q.textContent = t; return q; }), ...COLOURS.map((c, k) => { const b = document.createElement('button'), dot = document.createElement('i'), on = G.dye[G.seat] === k; b.type = 'button'; b.disabled = gone.includes(k); b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', b.disabled ? `${c.name}, taken` : c.name); dot.style.background = c.paint; b.append(dot); b.addEventListener('click', () => { sound.wake(); net.wish = k; store.set('me', { ...(store.get('me') || {}), dye: k }); if (lead) tellTable(); else tell({ k: 'dye', c: k }); }); return b; }));
+    $('lobbyDyes').hidden = !met || !!(G.g && G.g.phase !== 'over');
+    showSwatches($('lobbyDyes'), [{ label: 'Your colour', name: 'lobbyDye', colours: COLOURS, mine: G.dye[G.seat], closed: others(G.seat), pick: (k) => { sound.wake(); net.wish = k; store.set('me', { ...(store.get('me') || {}), dye: k }); if (lead) tellTable(); else tell({ k: 'dye', c: k }); } }]);
     $('lobbyLink').hidden = !lead; $('shareUrl').textContent = lead ? linkFor(net.code) : ''; $('share').hidden = !navigator.share;
     $('lobbyStart').hidden = !lead || n < 2; $('lobbyStart').textContent = `Start with ${COUNT[n]}`; $('share').classList.toggle('main', n < 2); $('copy').classList.toggle('main', !navigator.share && n < 2);
     $('lobbyChange').hidden = !lead;

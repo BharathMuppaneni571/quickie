@@ -6,12 +6,14 @@ import { buildWorld, glow, MOODS } from './world.js';
 import { vehicle, driver, readyShapes } from './vehicles.js';
 import { time, lookUp } from './ground.js';
 
-/** Paint for each seat: car, auto, and the colour of the player's name. */
+/** The colours to choose from: car, auto, and the colour of the player's name. */
 export const PAINT = [
-  { car: ['#c92a22', '#f6efdf', 7], auto: ['#c92a22', '#f0e6cf', 7], tag: '#c92a22', ink: '#ffffff' },
-  { car: ['#1f6fb2', '#f6efdf', 12], auto: ['#2369b0', '#1c1d20', 12], tag: '#1f6fb2', ink: '#ffffff' },
-  { car: ['#f2a51a', '#1c1d20', 4], auto: ['#f2b01e', '#1c1d20', 4], tag: '#f2a51a', ink: '#2b1a02' },
-  { car: ['#e9e4d6', '#1d7a5a', 21], auto: ['#1c8a56', '#e9b52c', 21], tag: '#1c7d50', ink: '#ffffff' },
+  { name: 'Red', car: ['#c92a22', '#f6efdf', 7], auto: ['#c92a22', '#f0e6cf', 7], tag: '#c92a22', ink: '#ffffff' },
+  { name: 'Blue', car: ['#1f6fb2', '#f6efdf', 12], auto: ['#2369b0', '#1c1d20', 12], tag: '#1f6fb2', ink: '#ffffff' },
+  { name: 'Yellow', car: ['#f2a51a', '#1c1d20', 4], auto: ['#f2b01e', '#1c1d20', 4], tag: '#f2a51a', ink: '#2b1a02' },
+  { name: 'Green', car: ['#1a7f50', '#f6efdf', 21], auto: ['#1c8a56', '#e9b52c', 21], tag: '#1c7d50', ink: '#ffffff' },
+  { name: 'White', car: ['#e9e4d6', '#c92a22', 33], auto: ['#e9e4d6', '#1d5f8a', 33], tag: '#f1ecdd', ink: '#1c1d20' },
+  { name: 'Black', car: ['#1b1d22', '#f2a51a', 9], auto: ['#1b1d22', '#f2b01e', 9], tag: '#24272d', ink: '#ffffff' },
 ];
 const SUITS = [['#23466e', '#f6efdf'], ['#7a1420', '#f2b01e'], ['#2b2c30', '#c92a22'], ['#1c6a4c', '#f6efdf']];
 
@@ -77,12 +79,12 @@ export class Stage {
     this.cam.aspect = w / h; this.tall = clamp((h / w - 0.6) / 1.2, 0, 1);
   }
 
-  /** Who is racing: [{kind, seat}]. */
+  /** Who is racing: [{kind, seat, dye}]. */
   setRacers(list) {
     const { scene, mood } = this.world;
     for (const r of this.racers) { scene.remove(r.group, r.blob, r.flames, ...(r.beam ? [r.beam] : [])); r.group.free(); }
-    this.racers = list.map(({ kind, seat, near }) => {
-      const P = PAINT[seat][kind], group = vehicle(kind, { paint: P[0], second: P[1], num: P[2], lights: mood.lights, near }), body = group.body;
+    this.racers = list.map(({ kind, seat, dye, near }) => {
+      const P = PAINT[dye][kind], group = vehicle(kind, { paint: P[0], second: P[1], num: P[2], lights: mood.lights, near }), body = group.body;
       if (kind === 'auto') { const d = driver(...SUITS[seat]); d.position.set(0, 0.82, 0.12); d.scale.setScalar(0.94); body.add(d); }
       group.matrixAutoUpdate = false; scene.add(group);
       this.shade ||= new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, alphaMap: disc((x) => { x.fillStyle = '#000'; x.fillRect(0, 0, 128, 128); for (let i = 0; i < 22; i++) { const k = i / 22, m = 4 + k * 26; x.fillStyle = `rgba(255,255,255,${0.02 + k * 0.13})`; x.beginPath(); x.roundRect(m, m, 128 - 2 * m, 128 - 2 * m, 26 * (1 - k * 0.5)); x.fill(); } }) });

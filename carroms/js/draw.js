@@ -41,13 +41,14 @@ export class Table {
     this.angle = 0;            // view rotation, a quarter turn for each place round the board
     this.lamp = 0;             // where the light hangs, -1 (far side) to 1 (near side)
     this.lampX = 0;            // and -1 (left) to 1 (right)
-    this.labels = [];          // names on the frame when four play: {turn, text, on, away}
+    this.labels = [];          // names on the frame when four play: {turn, text, tint, on, away}
     this.discs = [];           // {id, c, x, y, a}
     this.falls = [];           // discs dropping into pockets
     this.dust = [];
     this.aim = null;
     this.ghost = null;
     this.striker = null;
+    this.tint = null;          // the colour of whoever the striker belongs to
     this.size = 0;
     this.edge = FRAME;         // how much of the frame shows: less of it leaves more room for the playing surface
     this.onArt = null;         // called when a picture arrives and the board should be drawn again
@@ -146,10 +147,10 @@ export class Table {
       g.fillText(l.text, 0, 0.42 * k, room);
       g.fillStyle = l.on ? '#ffc247' : '#ecd2a0';
       g.fillText(l.text, 0, 0.26 * k, room);
-      if (l.on) {
-        const w = Math.min(room, g.measureText(l.text).width) / 2 + 2.2 * k;
-        for (const sx of [-w, w]) { g.beginPath(); g.arc(sx, 0, 0.62 * k, 0, TAU); g.fill(); }
-      }
+      // A dot of their colour on each side of the name.
+      const w = Math.min(room, g.measureText(l.text).width) / 2 + 2.2 * k;
+      g.fillStyle = l.tint;
+      for (const sx of [-w, w]) { g.beginPath(); g.arc(sx, 0, (l.on ? 0.85 : 0.65) * k, 0, TAU); g.fill(); }
       g.restore();
     }
   }
@@ -185,6 +186,7 @@ export class Table {
       g.rotate(d.a || 0); g.drawImage(body, -body.width / 2, -body.width / 2);
       if (light) { g.rotate(-(d.a || 0) - this.angle); g.drawImage(light, -light.width / 2, -light.width / 2); }
     } else { g.fillStyle = PLAIN[d.c]; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); }
+    if (d.c === 's' && this.tint) { g.lineWidth = r * 0.13; g.strokeStyle = this.tint; g.beginPath(); g.arc(0, 0, r * 0.9, 0, TAU); g.stroke(); }
     g.restore();
     g.globalAlpha = 1;
   }

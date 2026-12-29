@@ -1,4 +1,5 @@
 import { Stage, PAINT } from './stage.js';
+import { areDyes, isDye, deal, showSwatches } from '../../shared/colours.js';
 import { step, bump, inTow, autopilot, KINDS, NITRO, DT } from './drive.js';
 import { LENGTH, S } from './track.js';
 import * as R from './race.js';
@@ -20,7 +21,7 @@ const stage = new Stage($('view'), store.get('detail'));
 const G = {
   mode: null,                            // 'solo' | 'online'
   seat: 0, count: 2,
-  names: ['', '', '', ''], kinds: ['car', 'car', 'car', 'car'], here: [], taken: [],
+  names: ['', '', '', ''], kinds: ['car', 'car', 'car', 'car'], dyes: [0, 1, 2, 3], here: [], taken: [],
   opts: { mood: 'morning', laps: 3 },
   race: null, last: null,                // the race, and the last result for the next grid
   me: null,                              // my vehicle, null when watching
@@ -42,7 +43,11 @@ function show(name) { document.body.dataset.screen = name; $('home').hidden = na
 const closeSheets = () => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); };
 const openSheet = (id) => { if (!$(id).open) $(id).showModal(); };
 const connected = () => (isHost() ? net.guests.some((g) => g.peer) : !!net.peer);
-const colour = (seat) => (G.kinds[seat] === 'auto' ? PAINT[seat].auto[0] : PAINT[seat].car[0]);
+const paint = (seat) => PAINT[G.dyes[seat]], validDyes = (a) => areDyes(a, R.SEATS, PAINT.length), TINTS = PAINT.map((p) => ({ name: p.name, paint: p.car[0] }));
+/** Colours that somebody else in this race has. */
+const others = (seat) => [0, 1, 2, 3].filter((s) => s !== seat && G.taken[s]).map((s) => G.dyes[s]);
+/** Host: colours can change until a race is on. */
+function dyeSeats() { if (!(G.race && !G.race.result)) G.dyes = deal([[0, net.wish], ...net.guests.map((g) => [g.seat, g.dye])], R.SEATS, PAINT.length); }
 const list = (a) => (a.length < 3 ? a.join(' and ') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
 
 /* ---------- the clock ---------- */
@@ -72,7 +77,7 @@ function begun() { $('loading').hidden = true; G.counted = 9; }
 function dressRace() {
   const race = G.race, mine = race.grid[G.seat] !== null;
   G.order = R.racing(race);
-  stage.setRacers(G.order.map((seat) => ({ seat, kind: G.kinds[seat], near: seat === G.seat && mine })));
+  stage.setRacers(G.order.map((seat) => ({ seat, kind: G.kinds[seat], dye: G.dyes[seat], near: seat === G.seat && mine })));
   G.me = mine ? Object.assign(R.onGrid(race, G.seat, G.kinds[G.seat]), { brake: false, slip: 0 }) : null;
   G.others = G.order.reduce((all, seat) => { if (seat !== G.seat || !mine) all[seat] = { kind: G.kinds[seat], shown: Object.assign(R.onGrid(race, seat, G.kinds[seat]), { slip: 0 }), told: null }; return all; }, []);
   // Back after a reload: carry on from where I was.
@@ -194,14 +199,14 @@ function hud(t, seen) {
 }
 function makeTags() {
   $('tags').replaceChildren(); G.tags = [];
-  for (const s of G.order) { if (s === G.seat && G.me) continue; const e = document.createElement('span'); e.className = 'tag'; e.textContent = G.names[s]; e.style.background = PAINT[s].tag; e.style.color = PAINT[s].ink; $('tags').append(e); e.wide = e.offsetWidth; G.tags[s] = e; }
+  for (const s of G.order) { if (s === G.seat && G.me) continue; const e = document.createElement('span'); e.className = 'tag'; e.textContent = G.names[s]; e.style.background = paint(s).tag; e.style.color = paint(s).ink; $('tags').append(e); e.wide = e.offsetWidth; G.tags[s] = e; }
 }
 function drawMap() {
   let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const { p } of S) { a = Math.min(a, p.x); b = Math.max(b, p.x); c = Math.min(c, p.z); d = Math.max(d, p.z); }
   const pts = S.filter((_, i) => i % 5 === 0).map(({ p }) => `${p.x.toFixed(0)},${p.z.toFixed(0)}`).join(' '), q = S[Math.round(58 / LENGTH * S.length)];
   $('map').setAttribute('viewBox', `${a - 26} ${c - 26} ${b - a + 52} ${d - c + 52}`);
   $('map').innerHTML = `<polygon points="${pts}" class="rim"/><polygon points="${pts}" class="way"/><path d="M${q.p.x} ${q.p.z - 15}v30" class="line"/>`;
-  G.dots = G.order.map((s) => { const e = document.createElementNS('http://www.w3.org/2000/svg', 'circle'), me = s === G.seat; e.setAttribute('r', me ? 18 : 13); e.setAttribute('fill', PAINT[s].tag); e.setAttribute('stroke', '#fff'); e.setAttribute('stroke-width', me ? 6 : 4); $('map').append(e); return e; });
+  G.dots = G.order.map((s) => { const e = document.createElementNS('http://www.w3.org/2000/svg', 'circle'), me = s === G.seat; e.setAttribute('r', me ? 18 : 13); e.setAttribute('fill', paint(s).tag); e.setAttribute('stroke', '#fff'); e.setAttribute('stroke-width', me ? 6 : 4); $('map').append(e); return e; });
   const mine = G.dots[G.order.indexOf(G.seat)]; if (mine) $('map').append(mine);
 }
 
@@ -249,7 +254,7 @@ function showResult() {
   $('resultTitle').textContent = at === 0 ? 'You win' : at > 0 && race.result[at].t !== null ? `You came ${R.nth(at)}` : `${G.names[first.seat]} wins`;
   $('resultList').replaceChildren(...race.result.map((r, i) => {
     const li = document.createElement('li'), dot = document.createElement('i'), who = document.createElement('b'), t = document.createElement('span');
-    dot.style.background = PAINT[r.seat].tag; who.textContent = r.seat === G.seat ? 'You' : G.names[r.seat]; t.textContent = r.t === null ? 'Not finished' : i === 0 || first.t === null ? R.clock(r.t) : `+${((r.t - first.t) / 1000).toFixed(1)} s`;
+    dot.style.background = paint(r.seat).tag; who.textContent = r.seat === G.seat ? 'You' : G.names[r.seat]; t.textContent = r.t === null ? 'Not finished' : i === 0 || first.t === null ? R.clock(r.t) : `+${((r.t - first.t) / 1000).toFixed(1)} s`;
     li.classList.toggle('me', r.seat === G.seat); li.append(dot, who, t); return li;
   }));
   resultButtons(); openSheet('result');
@@ -333,7 +338,8 @@ function offerResume() {
 
 /* ---------- setting up ---------- */
 
-let setupFor = 'host';
+let setupFor = 'host', myDye = 0;
+function dyeRow() { showSwatches($('dyeField'), [{ label: 'Your colour', name: 'dye', colours: TINTS, mine: myDye, closed: setupFor === 'change' && G.mode === 'online' ? others(G.seat) : [], pick: (k) => { myDye = k; dyeRow(); } }]); }
 function openSetup(kind) {
   setupFor = kind; const saved = store.get('me') || {}, lead = kind === 'host' || kind === 'solo' || (kind === 'change' && (G.mode === 'solo' || isHost()));
   $('setupTitle').textContent = { host: 'Set up the race', guest: 'You\'re invited', solo: 'Practise on your own' }[kind] || (lead ? 'Change the race' : 'Change your ride');
@@ -344,6 +350,7 @@ function openSetup(kind) {
   const linked = lead && G.mode !== 'solo' && kind !== 'solo', here = kind === 'change' ? 1 + net.guests.filter((g) => g.peer).length : 0;
   $('countField').hidden = !linked; f.count.value = String(kind === 'change' ? G.count : saved.count || 2);
   for (const c of f.count) c.disabled = Number(c.value) < here;                           // nobody who has joined is sent away
+  myDye = kind === 'change' ? G.dyes[G.seat] : isDye(saved.dye, PAINT.length) ? saved.dye : 0; dyeRow();
   openSheet('setup'); $('setup').scrollTop = 0;
 }
 $('goOnline').addEventListener('click', () => { sound.wake(); openSetup('host'); });
@@ -354,14 +361,14 @@ $('setupForm').addEventListener('submit', (e) => {
   sound.wake();
   const f = $('setupForm').elements, name = cleanName(f.name.value), kind = R.validKind(f.kind.value) ? f.kind.value : 'car', opts = { mood: f.mood.value, laps: Number(f.laps.value) };
   const lead = !$('raceOptions').hidden, sized = lead && !$('countField').hidden, count = Number(f.count.value), saved = store.get('me') || {};
-  store.set('me', { ...saved, kind, ...(lead ? opts : {}), ...(sized ? { count } : {}), ...($('nameField').hidden ? {} : { name }) });
+  store.set('me', { ...saved, kind, dye: myDye, ...(lead ? opts : {}), ...(sized ? { count } : {}), ...($('nameField').hidden ? {} : { name }) });
   if (lead && R.validOpts(opts)) G.opts = opts; if (sized) G.count = count;
   if (setupFor === 'solo' || (setupFor === 'change' && G.mode === 'solo')) {
-    Object.assign(G, { mode: 'solo', seat: 0, names: PRACTICE.with(0, 'You'), kinds: [kind, 'car', 'auto', kind === 'car' ? 'auto' : 'car'] });
+    Object.assign(G, { mode: 'solo', seat: 0, names: PRACTICE.with(0, 'You'), kinds: [kind, 'car', 'auto', kind === 'car' ? 'auto' : 'car'], dyes: deal([[0, myDye]], R.SEATS, PAINT.length) });
     if (location.hash !== '#practice') history.pushState(null, '', '#practice'); startRace();
-  } else if (setupFor === 'host') host(name, kind);
-  else if (setupFor === 'guest') join(name, kind);
-  else { G.kinds[G.seat] = kind; if (isHost()) { while (net.guests.length >= G.count && net.guests.some((g) => !g.peer)) net.guests.splice(net.guests.findIndex((g) => !g.peer), 1); tellTable(); } else tell({ k: 'ride', kind }); if (lead) preload(); }
+  } else if (setupFor === 'host') host(name, kind, myDye);
+  else if (setupFor === 'guest') join(name, kind, myDye);
+  else { G.kinds[G.seat] = kind; if (isHost()) { while (net.guests.length >= G.count && net.guests.some((g) => !g.peer)) net.guests.splice(net.guests.findIndex((g) => !g.peer), 1); if (!others(0).includes(myDye)) net.wish = myDye; tellTable(); } else tell({ k: 'ride', kind, dye: myDye }); if (lead) preload(); }
 });
 
 /* ---------- racing by link ---------- */
@@ -371,7 +378,7 @@ const codeInUrl = () => /^#race=([a-z0-9]{8,24})$/.exec(location.hash)?.[1] || n
 
 function save() {
   if (!net.code) return;
-  const rec = { code: net.code, seat: G.seat, id: net.id, said: net.said, kind: G.kinds[G.seat], names: G.names, kinds: G.kinds, taken: G.taken, opts: G.opts, count: G.count, race: G.race, last: G.last, met: net.met, at: Date.now(), guests: net.guests.map(({ seat, id, name, kind }) => ({ seat, id, name, kind })) };
+  const rec = { code: net.code, seat: G.seat, id: net.id, said: net.said, kind: G.kinds[G.seat], names: G.names, kinds: G.kinds, dyes: G.dyes, wish: net.wish, taken: G.taken, opts: G.opts, count: G.count, race: G.race, last: G.last, met: net.met, at: Date.now(), guests: net.guests.map(({ seat, id, name, kind, dye }) => ({ seat, id, name, kind, dye })) };
   store.set('table', rec, sessionStorage); store.set('table', rec);
 }
 function forget() { if (store.get('table')?.code === net.code) store.drop('table'); store.drop('table', sessionStorage); store.drop('mine', sessionStorage); store.drop('mine'); net.code = null; }
@@ -385,8 +392,8 @@ async function claim(code, id) {
 async function openTable(code) {
   let rec = store.get('table', sessionStorage); if (rec?.code !== code) rec = store.get('table');
   if (rec?.code === code && R.validOpts(rec.opts) && (!rec.race || R.validRace(rec.race)) && Array.isArray(rec.guests) && await claim(code, rec.id)) {
-    Object.assign(net, { code, id: rec.id, said: rec.said || '', met: rec.met, guests: rec.guests.map((g) => ({ ...g, peer: null })) });
-    Object.assign(G, { mode: 'online', seat: rec.seat, names: rec.names, kinds: rec.kinds, taken: rec.taken || [], opts: rec.opts, count: validCount(rec.count) ? rec.count : R.SEATS, last: rec.last, race: rec.seat === 0 ? rec.race : null });
+    Object.assign(net, { code, id: rec.id, said: rec.said || '', wish: rec.wish, met: rec.met, guests: rec.guests.map((g) => ({ ...g, peer: null })) });
+    Object.assign(G, { mode: 'online', seat: rec.seat, names: rec.names, kinds: rec.kinds, dyes: validDyes(rec.dyes) ? rec.dyes : [0, 1, 2, 3], taken: rec.taken || [], opts: rec.opts, count: validCount(rec.count) ? rec.count : R.SEATS, last: rec.last, race: rec.seat === 0 ? rec.race : null });
     if (location.hash !== `#race=${code}`) history.pushState(null, '', `#race=${code}`);
     startLink(); showLobby();
     // The host's phone holds the race, so it goes straight back into one that is on.
@@ -395,14 +402,14 @@ async function openTable(code) {
   }
   net.code = code; openSetup('guest');
 }
-async function host(name, kind) {
-  Object.assign(net, { code: newCode(), id: newCode(), said: name, guests: [], met: false });
-  Object.assign(G, { mode: 'online', seat: 0, race: null, last: null }); G.kinds = [kind, 'car', 'car', 'car']; G.here = [true, false, false, false]; G.taken = [...G.here]; nameSeats();
+async function host(name, kind, wish) {
+  Object.assign(net, { code: newCode(), id: newCode(), said: name, wish, guests: [], met: false });
+  Object.assign(G, { mode: 'online', seat: 0, race: null, last: null }); G.kinds = [kind, 'car', 'car', 'car']; G.here = [true, false, false, false]; G.taken = [...G.here]; dyeSeats(); nameSeats();
   await claim(net.code, net.id); history.pushState(null, '', `#race=${net.code}`);
   startLink(); save(); showLobby(); preload();
 }
-async function join(name, kind) {
-  Object.assign(net, { id: newCode(), said: name, guests: [], met: false });
+async function join(name, kind, wish) {
+  Object.assign(net, { id: newCode(), said: name, wish, guests: [], met: false });
   Object.assign(G, { mode: 'online', seat: 1, race: null, last: null, names: ['', name, '', ''], taken: [] }); net.kind = kind; G.kinds = ['car', kind, 'car', 'car'];
   await claim(net.code, net.id); startLink(); showLobby();
 }
@@ -412,7 +419,7 @@ async function startLink() {
   if (net.link) { net.closing = net.link.stop(); net.link = null; }
   await net.closing; if (net.code !== code || G.mode !== 'online' || net.link) return;
   net.link = new Link(APP, code, {
-    onUp: (peer) => { if (!isHost()) net.link.send({ k: 'hello', id: net.id, name: net.said, kind: G.kinds[G.seat] }, peer); },
+    onUp: (peer) => { if (!isHost()) net.link.send({ k: 'hello', id: net.id, name: net.said, kind: G.kinds[G.seat], dye: net.wish }, peer); },
     onDown: (peer) => { if (isHost()) { const g = net.guests.find((x) => x.peer === peer); if (g) { g.peer = null; tellTable(); } } else if (peer === net.peer) { net.peer = null; lobbyWords(); } },
     onMsg: receive, onTrouble: (kind) => { net.trouble = kind; lobbyWords(); },
   });
@@ -440,7 +447,7 @@ function receive(m, peer) {
     if (m.k === 't') { if (Number.isFinite(m.a)) net.link.send({ k: 't', a: m.a, b: Date.now() }, peer); }
     else if (m.k === 'p') { if (G.race?.n === m.n) hear(g.seat, m.p); }
     else if (m.k === 'bye') { net.guests = net.guests.filter((x) => x !== g); if (G.race && !G.race.result && G.others[g.seat]) G.others[g.seat].told = null; toast(`${G.names[g.seat]} has left`); tellTable(); }
-    else if (m.k === 'ride') { if (R.validKind(m.kind)) { g.kind = m.kind; tellTable(); } }
+    else if (m.k === 'ride') { if (R.validKind(m.kind)) { g.kind = m.kind; if (isDye(m.dye, PAINT.length) && !others(g.seat).includes(m.dye)) g.dye = m.dye; tellTable(); } }
     else if (m.k === 'ready') { g.ready = m.n; hostGo(); }
     else if (m.k === 'done' && G.race?.n === m.n && !G.race.result && G.race.grid[g.seat] !== null && G.race.done[g.seat] === null && Number.isInteger(m.t) && m.t > 20000 * G.race.laps && m.t < raceTime() + 3000) { G.race.done[g.seat] = m.t; tellTable(); }
     return;
@@ -464,7 +471,7 @@ function seatGuest(m, peer) {
     // A new face in a seat that is still in this race watches until the next one.
     if (G.race && !G.race.result && G.race.grid[seat] !== null) { G.race = { ...G.race, grid: G.race.grid.with(seat, null) }; if (G.ready) dressAgain(); }
   }
-  Object.assign(g, { peer, name: cleanName(m.name), kind: R.validKind(m.kind) ? m.kind : 'car' }); net.trouble = null; net.met = true;
+  Object.assign(g, { peer, name: cleanName(m.name), kind: R.validKind(m.kind) ? m.kind : 'car' }); if (isDye(m.dye, PAINT.length)) g.dye ??= m.dye; net.trouble = null; net.met = true;
   tellTable();
 }
 /** The host's field changed under way: redraw it without moving anyone. */
@@ -477,16 +484,16 @@ function nameSeats() {
 /** Host: tell everyone who is here and how the race stands. */
 function tellTable() {
   if (!isHost() || G.mode !== 'online') return;
-  if (!(G.race && !G.race.result)) nameSeats(); else { const was = G.names; nameSeats(); if (G.names.some((n, s) => n !== was[s]) && G.ready && G.order) makeTags(); }
+  dyeSeats(); if (!(G.race && !G.race.result)) nameSeats(); else { const was = G.names; nameSeats(); if (G.names.some((n, s) => n !== was[s]) && G.ready && G.order) makeTags(); }
   G.here = [0, 1, 2, 3].map((s) => s === 0 || net.guests.some((g) => g.seat === s && !!g.peer)); G.taken = [0, 1, 2, 3].map((s) => s === 0 || net.guests.some((g) => g.seat === s));
-  for (const g of net.guests) if (g.peer) net.link.send({ k: 'table', seat: g.seat, names: G.names, kinds: G.kinds, here: G.here, taken: G.taken, opts: G.opts, count: G.count, race: G.race, last: G.last }, g.peer);
+  for (const g of net.guests) if (g.peer) net.link.send({ k: 'table', seat: g.seat, names: G.names, kinds: G.kinds, dyes: G.dyes, here: G.here, taken: G.taken, opts: G.opts, count: G.count, race: G.race, last: G.last }, g.peer);
   save(); lobbyWords(); if ($('result').open) resultButtons();
 }
 /** Guest: the host's word on everything. */
 function takeTable(m, peer) {
   if (!Number.isInteger(m.seat) || m.seat < 1 || m.seat >= R.SEATS || !R.validOpts(m.opts) || (m.race && !R.validRace(m.race)) || ![m.names, m.kinds, m.here, m.taken].every((a) => Array.isArray(a) && a.length === R.SEATS) || !m.kinds.every(R.validKind)) return;
   const fresh = net.peer !== peer, was = G.race; net.peer = peer; net.gone = false; net.full = false; net.trouble = null; net.met = true;
-  Object.assign(G, { seat: m.seat, names: m.names.map(cleanName), kinds: m.kinds, here: m.here.map(Boolean), taken: m.taken.map(Boolean), opts: m.opts, count: validCount(m.count) ? m.count : R.SEATS });
+  Object.assign(G, { seat: m.seat, names: m.names.map(cleanName), kinds: m.kinds, dyes: validDyes(m.dyes) ? m.dyes : [0, 1, 2, 3], here: m.here.map(Boolean), taken: m.taken.map(Boolean), opts: m.opts, count: validCount(m.count) ? m.count : R.SEATS });
   if (fresh) { bestTrip = Infinity; for (let i = 0; i < 4; i++) setTimeout(askTime, i * 180); }
   const race = m.race || null;
   if (race && was?.n === race.n && G.homeAt !== null && race.done[G.seat] === null && !race.result) { race.done[G.seat] = G.homeAt; tell({ k: 'done', n: race.n, t: G.homeAt }); }
@@ -512,7 +519,9 @@ function lobbyWords() {
   $('lobbyText').textContent = met ? `${MOOD[G.opts.mood]}, ${G.opts.laps === 1 ? 'one lap' : `${G.opts.laps} laps`}. ${lead ? `A race for ${COUNT[G.count]}.` : `${G.names[0]} starts the race.`}` : 'Looking for your friend\'s phone.';
   $('lobbySeats').hidden = !met;
   const spare = [1, 2, 3].filter((s) => !G.taken[s]).slice(0, Math.max(0, G.count - G.taken.filter(Boolean).length));
-  $('lobbySeats').replaceChildren(...[0, 1, 2, 3].filter((s) => G.taken[s] || spare.includes(s)).map((s) => { const li = document.createElement('li'), dot = document.createElement('i'), who = document.createElement('b'), what = document.createElement('small'), taken = lead ? s === 0 || net.guests.some((g) => g.seat === s) : G.taken[s]; dot.style.background = PAINT[s].tag; who.textContent = taken ? (s === G.seat ? `${G.names[s]} (you)` : G.names[s]) : 'Free'; what.textContent = !taken ? '' : G.here[s] ? (G.kinds[s] === 'auto' ? 'Auto' : 'Car') : 'Away'; li.classList.toggle('in', !!(taken && G.here[s])); li.append(dot, who, what); return li; }));
+  $('lobbySeats').replaceChildren(...[0, 1, 2, 3].filter((s) => G.taken[s] || spare.includes(s)).map((s) => { const li = document.createElement('li'), dot = document.createElement('i'), who = document.createElement('b'), what = document.createElement('small'), taken = lead ? s === 0 || net.guests.some((g) => g.seat === s) : G.taken[s]; dot.style.background = paint(s).tag; who.textContent = taken ? (s === G.seat ? `${G.names[s]} (you)` : G.names[s]) : 'Free'; what.textContent = !taken ? '' : G.here[s] ? `${paint(s).name} ${G.kinds[s] === 'auto' ? 'auto' : 'car'}` : 'Away'; li.classList.toggle('in', !!(taken && G.here[s])); li.append(dot, who, what); return li; }));
+  $('lobbyDyes').hidden = !met || !!(G.race && !G.race.result);
+  showSwatches($('lobbyDyes'), [{ label: 'Your colour', name: 'lobbyDye', colours: TINTS, mine: G.dyes[G.seat], closed: others(G.seat), pick: (k) => { sound.wake(); net.wish = k; store.set('me', { ...(store.get('me') || {}), dye: k }); if (lead) tellTable(); else tell({ k: 'ride', kind: G.kinds[G.seat], dye: k }); } }]);
   $('lobbyLink').hidden = !lead; $('shareUrl').textContent = lead ? linkFor(net.code) : ''; $('share').hidden = !navigator.share; $('copy').classList.toggle('main', !navigator.share);
   $('lobbyStart').hidden = !lead || n < 2; $('lobbyStart').textContent = `Start with ${COUNT[n]}`; $('share').classList.toggle('main', n < 2); $('copy').classList.toggle('main', !navigator.share && n < 2);
   $('lobbyChange').hidden = !met; $('lobbyChange').textContent = lead ? 'Change the race' : 'Change your ride';

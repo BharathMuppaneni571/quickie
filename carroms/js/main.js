@@ -8,6 +8,7 @@ import { Table, picture } from './draw.js';
 import { Link, newCode, validState, validShot, cleanName } from './net.js';
 import * as sound from './sound.js';
 import { status, boardResult, sideName } from './words.js';
+import { areDyes, isDye, deal, showSwatches } from '../../shared/colours.js';
 
 const $ = (id) => document.getElementById(id);
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -17,6 +18,13 @@ const store = {
   drop(k, area = localStorage) { try { area.removeItem(`carroms:${k}`); } catch { /* private mode */ } },
 };
 
+/** The colours to choose from. The rules give out white and black coins; these mark a player's name and striker. */
+const TINTS = [
+  { name: 'Red', paint: '#e2483d' }, { name: 'Blue', paint: '#3f8ff0' }, { name: 'Yellow', paint: '#f5bd2c' },
+  { name: 'Green', paint: '#33a867' }, { name: 'Purple', paint: '#a56be8' }, { name: 'Orange', paint: '#f2802e' },
+];
+const validDyes = (a) => areDyes(a, 4, TINTS.length);
+
 const table = new Table($('board'));
 table.onArt = () => redraw();
 
@@ -25,6 +33,7 @@ const G = {
   mode: null,            // 'local' | 'online'
   st: null,
   names: ['Player one', 'Player two'],
+  dyes: [0, 1, 2, 3],    // the colour of each seat
   seat: 0,               // online: my seat
   flat: false,           // local: phone lying between the players
   opts: { kind: 'classic', n: 2, bestOf: 1, clock: false },
@@ -66,6 +75,9 @@ const missing = () => {
 
 /* ---------- score strips ---------- */
 
+const tint = (seat) => TINTS[G.dyes[seat]].paint;
+const dot = (seat) => { const i = el('i', 'dye'); i.style.background = tint(seat); return i; };
+
 const discUrl = (kind) => `url("${picture(`coin-${kind}`)}")`;
 
 const el = (tag, cls, text) => {
@@ -104,7 +116,8 @@ function buildStrip(host, rail) {
 function paintOthers(s, near) {
   s.others.replaceChildren(...[3, 2, 1].map((i) => {
     const seat = (near + i) % 4, box = el('div', G.st.turn === seat && G.st.phase === 'play' ? 'on' : '');
-    box.append(el('span', '', G.names[seat]), el('b', '', shownScore(seat)));
+    const name = el('span', '', G.names[seat]); name.prepend(dot(seat));
+    box.append(name, el('b', '', shownScore(seat)));
     if (isAway(seat)) box.classList.add('away');
     return box;
   }));
@@ -113,11 +126,12 @@ const isAway = (seat) => !!G.st.away?.[seat] || (G.mode === 'online' && seats() 
 
 function paintStrip(s, who) {
   const st = G.st, seat = who[0], side = R.sideOf(st, seat), points = R.kindOf(st) === 'points', c = R.colourOf(st, seat);
-  s.names.replaceChildren(...who.flatMap((w, i) => {
+  s.names.replaceChildren(...who.flatMap((w) => {
     const n = el('span', who.length > 1 && R.actor(st) === w ? 'on' : '', G.names[w]);
     if (isAway(w)) n.classList.add('away');
-    return i ? [' and ', n] : [n];
+    return [dot(w), n];
   }));
+  s.seatBox.style.setProperty('--who', tint(seat)); s.seatBox.style.setProperty('--with', tint(who.at(-1)));
   s.games.textContent = st.games[side] && st.bestOf > 1 ? `${st.games[side]} ${st.games[side] === 1 ? 'game' : 'games'}` : '';
   for (const m of s.slots) m.hidden = points;
   if (points) {
@@ -187,10 +201,12 @@ function paintUi() {
   }
   table.labels = four ? [1, 2, 3].map((turn) => {
     const seat = (near + turn) % 4;
-    return { turn, text: G.names[seat], on: actor === seat, away: isAway(seat) };
+    return { turn, text: G.names[seat], tint: tint(seat), on: actor === seat, away: isAway(seat) };
   }) : [];
   $('game').classList.toggle('flat', flatNow());
   $('farRail').hidden = !flatNow();
+  table.tint = tint((G.anim ? G.anim.before : st).turn);
+  $('nearRail').style.setProperty('--who', tint(near)); if (!four) $('farRail').style.setProperty('--who', tint(1 - near));
   makeRoom();
   placeKnobs();
 }
@@ -672,7 +688,7 @@ async function keepAwake() {
 }
 
 function save() {
-  if (G.mode === 'local') store.set('local', { st: G.st, names: G.names, flat: G.flat, opts: G.opts });
+  if (G.mode === 'local') store.set('local', { st: G.st, names: G.names, dyes: G.dyes, flat: G.flat, opts: G.opts });
   else if (G.mode === 'online') saveTable();
 }
 
@@ -719,7 +735,7 @@ function offerResume() {
   if (online) { b.textContent = (online.st.n === 4) ? 'Back to your table of four' : `Back to your game with ${online.names[1 - online.seat] || 'your friend'}`; b.onclick = () => openTable(online.code); }
   else if (local) {
     b.textContent = local.st.n === 4 ? 'Back to your game of four' : `Back to ${local.names[0]} and ${local.names[1]}`;
-    b.onclick = () => { Object.assign(G, { mode: 'local', names: local.names, flat: local.flat, opts: local.opts || G.opts }); history.pushState(null, '', '#table'); enterGame(local.st); };
+    b.onclick = () => { Object.assign(G, { mode: 'local', names: local.names, dyes: validDyes(local.dyes) ? local.dyes : [0, 1, 2, 3], flat: local.flat, opts: local.opts || G.opts }); history.pushState(null, '', '#table'); enterGame(local.st); };
   }
   $('goOnline').classList.toggle('main', b.hidden);
 }
@@ -746,7 +762,16 @@ const optsFrom = (kind, n, length, clock) => ({
 const anySeat = () => Math.floor(Math.random() * G.opts.n);
 const gameName = () => `${{ classic: 'Classic', points: 'Points', race: 'Race' }[G.opts.kind] || 'Classic'} game for ${G.opts.n === 4 ? 'four' : 'two'}`;
 
-let setupFor = 'local';
+let setupFor = 'local', dyes = [0];
+/** The colour picker: a row for me, or one for each person when everybody plays on this phone. Taking somebody's colour gives them mine. */
+function dyeRows(n = dyes.length) {
+  while (dyes.length < n) dyes.push(TINTS.findIndex((_, c) => !dyes.includes(c)));
+  dyes.length = n;
+  showSwatches($('dyeField'), dyes.map((mine, i) => ({
+    label: n > 1 ? cleanName($(`name${i}`).value) || $(`name${i}Label`).textContent.split(',')[0] : 'Your colour', name: `dye${i}`, colours: TINTS, mine,
+    pick: (c) => { const was = dyes.indexOf(c); if (was >= 0) dyes[was] = dyes[i]; dyes[i] = c; dyeRows(); },
+  })));
+}
 /** Show only the choices that fit the game being set up. */
 function dressSetup() {
   const f = new FormData($('setupForm')), n = Number(f.get('players')), kind = f.get('kind'), K = KINDS[kind];
@@ -768,8 +793,10 @@ function dressSetup() {
   }
   $('names').classList.toggle('four', local && n === 4);
   $('seatingField').hidden = !local || n === 4;
+  if (dyes.length !== labels.length) dyeRows(labels.length);
 }
 $('setupForm').addEventListener('change', dressSetup);
+$('names').addEventListener('change', () => dyeRows());
 
 function openSetup(kind) {
   setupFor = kind;
@@ -778,7 +805,9 @@ function openSetup(kind) {
   $('setupGo').textContent = kind === 'host' ? 'Get the link' : kind === 'guest' ? 'Join the game' : 'Start playing';
   const saved = store.get('names') || {};
   [online ? saved.me : saved.one, saved.two, saved.three, saved.four].forEach((v, i) => { $(`name${i}`).value = v || ''; });
-  dressSetup();
+  const all = store.get('dyes') || {}, was = online ? [all.me] : all.here;
+  dyes = Array.isArray(was) && was.length && was.every((c) => isDye(c, TINTS.length)) && new Set(was).size === was.length ? [...was] : [0];
+  dressSetup(); dyeRows();
   openSheet('setup');
   $('setup').scrollTop = 0;
 }
@@ -791,7 +820,9 @@ $('setupForm').addEventListener('submit', (e) => {
   const given = [0, 1, 2, 3].map((i) => cleanName($(`name${i}`).value));
   const saved = store.get('names') || {};
   if (setupFor !== 'guest') G.opts = optsFrom(f.get('kind'), Number(f.get('players')), f.get('length'), !!f.get('clock'));
+  store.set('dyes', { ...(store.get('dyes') || {}), ...(setupFor === 'local' ? { here: dyes } : { me: dyes[0] }) });
   if (setupFor === 'local') {
+    G.dyes = deal(dyes.map((c, i) => [i, c]), 4, TINTS.length);
     const [one, two, three, four] = given;
     store.set('names', G.opts.n === 4 ? { ...saved, one, two, three, four } : { ...saved, one, two });
     const usual = G.opts.n === 4 ? ['Player 1', 'Player 2', 'Player 3', 'Player 4'] : ['Player one', 'Player two'];
@@ -801,7 +832,7 @@ $('setupForm').addEventListener('submit', (e) => {
     enterGame(R.newMatch({ first: anySeat(), ...G.opts }));
   } else {
     store.set('names', { ...saved, me: given[0] });
-    if (setupFor === 'host') hostTable(given[0]); else joinTable(given[0]);
+    if (setupFor === 'host') hostTable(given[0], dyes[0]); else joinTable(given[0], dyes[0]);
   }
 });
 $('setup').addEventListener('cancel', () => { if (setupFor === 'guest') goHome(); });
@@ -816,8 +847,8 @@ const unnamed = (seat) => (G.opts.n === 4 ? `Player ${seat + 1}` : seat === 0 ? 
 function saveTable() {
   if (!net.code) return;
   const rec = {
-    code: net.code, seat: G.seat, id: net.id, peerKey: net.peerKey, names: G.names, opts: G.opts, st: G.st, at: Date.now(),
-    guests: net.guests.map(({ seat, id, name }) => ({ seat, id, name })), said: net.said,
+    code: net.code, seat: G.seat, id: net.id, peerKey: net.peerKey, names: G.names, dyes: G.dyes, opts: G.opts, st: G.st, at: Date.now(),
+    guests: net.guests.map(({ seat, id, name, dye }) => ({ seat, id, name, dye })), said: net.said, wish: net.wish,
   };
   store.set('table', rec, sessionStorage);
   store.set('table', rec);
@@ -846,8 +877,8 @@ async function openTable(code) {
   if (rec?.code === code && (!rec.st || validState(rec.st)) && await claimSeat(code, rec.id)) {
     // Tables saved before four could play kept their one guest differently.
     const guests = rec.guests || (rec.seat === 0 && rec.peerKey ? [{ seat: 1, id: rec.peerKey, name: rec.names[1] }] : []);
-    Object.assign(net, { code, id: rec.id, peerKey: rec.peerKey, said: rec.said || '', guests: guests.map((g) => ({ ...g, peer: null, gone: false })) });
-    Object.assign(G, { mode: 'online', seat: rec.seat, names: rec.names, opts: { kind: 'classic', n: 2, ...rec.opts }, flat: false, st: null });
+    Object.assign(net, { code, id: rec.id, peerKey: rec.peerKey, said: rec.said || '', wish: rec.wish, guests: guests.map((g) => ({ ...g, peer: null, gone: false })) });
+    Object.assign(G, { mode: 'online', seat: rec.seat, names: rec.names, dyes: validDyes(rec.dyes) ? rec.dyes : [0, 1, 2, 3], opts: { kind: 'classic', n: 2, ...rec.opts }, flat: false, st: null });
     if (location.hash !== `#play=${code}`) history.pushState(null, '', `#play=${code}`);
     startLink();
     if (rec.st) { enterGame(rec.st); } else showLobby();
@@ -857,8 +888,8 @@ async function openTable(code) {
   openSetup('guest');
 }
 
-async function hostTable(name) {
-  Object.assign(net, { code: newCode(), id: newCode(), peerKey: null, guests: [], said: name });
+async function hostTable(name, wish) {
+  Object.assign(net, { code: newCode(), id: newCode(), peerKey: null, guests: [], said: name, wish });
   Object.assign(G, { mode: 'online', seat: 0, flat: false, st: null });
   nameSeats();
   await claimSeat(net.code, net.id);
@@ -866,8 +897,8 @@ async function hostTable(name) {
   saveTable(); startLink(); showLobby();
 }
 
-async function joinTable(name) {
-  Object.assign(net, { id: newCode(), peerKey: null, guests: [], said: name });
+async function joinTable(name, wish) {
+  Object.assign(net, { id: newCode(), peerKey: null, guests: [], said: name, wish });
   // The host says which seat, and what the game is.
   Object.assign(G, { mode: 'online', seat: 1, names: ['Your friend', name || 'Player two'], flat: false, st: null, opts: { kind: 'classic', n: 2, bestOf: 1, clock: false } });
   await claimSeat(net.code, net.id);
@@ -881,7 +912,7 @@ async function startLink() {
   await net.closing;
   if (net.code !== code || G.mode !== 'online' || net.link) return;   // they moved on meanwhile
   net.link = new Link(code, {
-    onUp: (peer) => { if (!isHost()) net.link.send({ k: 'hello', id: net.id, seat: G.seat, name: net.said, st: G.st || null }, peer); },
+    onUp: (peer) => { if (!isHost()) net.link.send({ k: 'hello', id: net.id, seat: G.seat, name: net.said, dye: net.wish, st: G.st || null }, peer); },
     onDown: (peer) => {
       if (isHost()) {
         const g = net.guests.find((x) => x.peer === peer);
@@ -917,6 +948,7 @@ const sameGame = (st) => R.seatsOf(st) === G.opts.n && R.kindOf(st) === G.opts.k
 function receive(m, peer) {
   if (isHost()) {
     if (m.k === 'hello') { seatGuest(m, peer); return; }
+    if (m.k === 'dye') { const g = net.guests.find((x) => x.peer === peer); if (g && isDye(m.c, TINTS.length) && !othersHave(g.seat).includes(m.c)) { g.dye = m.c; nameSeats(); tellTable(); } return; }
     const g = net.guests.find((x) => x.peer === peer);
     if (!g) return;
     if (m.k === 'bye') { g.gone = true; g.peer = null; tellTable(); return; }
@@ -962,6 +994,7 @@ function seatGuest(m, peer) {
     net.guests.push(g);
   }
   Object.assign(g, { peer, gone: false, name: cleanName(m.name) });
+  if (isDye(m.dye, TINTS.length)) g.dye ??= m.dye;
   net.trouble = null;
   // Whoever is behind catches up: usually the guest, now and then the host.
   const now = newest();
@@ -972,7 +1005,10 @@ function seatGuest(m, peer) {
   drainInbox();
 }
 
-/** Host: what everyone is called. Two of the same name get numbers. */
+/** Colours that somebody else at the table has. */
+const othersHave = (seat) => [...Array(G.opts.n).keys()].filter((s) => s !== seat && (s === 0 || net.taken?.[s])).map((s) => G.dyes[s]);
+
+/** Host: what everyone is called, and their colour. Two of the same name get numbers. */
 function nameSeats() {
   const names = [];
   for (let seat = 0; seat < G.opts.n; seat++) {
@@ -983,6 +1019,7 @@ function nameSeats() {
     names.push(name);
   }
   G.names = names;
+  G.dyes = deal([[0, net.wish], ...net.guests.map((g) => [g.seat, g.dye])], 4, TINTS.length);
 }
 
 /** Host: tell each guest who is at the table, and where the game has got to. */
@@ -991,7 +1028,7 @@ function tellTable() {
   G.here = Array.from({ length: G.opts.n }, (_, s) => s === 0 || net.guests.some((g) => g.seat === s && !!g.peer));
   const taken = Array.from({ length: G.opts.n }, (_, s) => s === 0 || net.guests.some((g) => g.seat === s));
   for (const g of net.guests) {
-    if (g.peer) net.link.send({ k: 'table', id: net.id, seat: g.seat, names: G.names, here: G.here, taken, opts: G.opts, st: newest() || null }, g.peer);
+    if (g.peer) net.link.send({ k: 'table', id: net.id, seat: g.seat, names: G.names, dyes: G.dyes, here: G.here, taken, opts: G.opts, st: newest() || null }, g.peer);
   }
   net.taken = taken;
   if (G.opts.n === 2) net.gone = !!net.guests[0]?.gone;
@@ -1022,6 +1059,7 @@ function takeTable(m, peer) {
   const moved = G.st && G.seat !== m.seat;
   Object.assign(G, { seat: m.seat, opts: { kind, n, short: !!short, bestOf: bestOf === 3 ? 3 : 1, boards: boards === 3 ? 3 : 1, clock: !!clock }, here: m.here.map(Boolean) });
   G.names = m.names.map((v, i) => cleanName(v) || unnamed(i));
+  if (validDyes(m.dyes)) G.dyes = m.dyes;
   const now = newest();
   G.connected = true;
   if (m.st && validState(m.st) && sameGame(m.st)) {
@@ -1092,7 +1130,8 @@ function lobbyWords() {
     const seat = (i) => {
       const there = i === 0 && host ? true : !!G.here[i], taken = i === 0 || net.taken?.[i];
       const li = el('li', there ? 'in' : '');
-      li.append(el('b', '', taken ? `${G.names[i]}${i === G.seat ? ' (you)' : ''}` : 'Empty seat'), el('small', '', there ? 'here' : taken ? 'dropped off' : ''));
+      const b = el('b', '', taken ? `${G.names[i]}${i === G.seat ? ' (you)' : ''}` : 'Empty seat'); if (taken) b.prepend(dot(i));
+      li.append(b, el('small', '', there ? 'here' : taken ? 'dropped off' : ''));
       return li;
     };
     const order = pairs ? [[0, 2], [1, 3]] : [[0, 1, 2, 3]];
@@ -1102,6 +1141,13 @@ function lobbyWords() {
       ul.append(...group.map(seat)); box.append(ul);
       return box;
     }));
+  }
+  $('lobbyDyes').hidden = !(four && seated);
+  if (four && seated) {
+    showSwatches($('lobbyDyes'), [{ label: 'Your colour', name: 'lobbyDye', colours: TINTS, mine: G.dyes[G.seat], closed: othersHave(G.seat), pick: (c) => {
+      net.wish = c; store.set('dyes', { ...(store.get('dyes') || {}), me: c });
+      if (host) { nameSeats(); tellTable(); } else tell({ k: 'dye', c });
+    } }]);
   }
   $('lobbyStart').hidden = !(host && four && inn >= 3);
   $('lobbyStart').textContent = inn === 4 ? 'Start the game' : 'Start with three';

@@ -19,6 +19,6 @@ GitHub Pages serves the `main` branch from the root folder, so every push to `ma
 
 - `index.html`, `home/`: the front page that lists the games.
 - One folder for each game, with its own page, code, tests and README.
-- `shared/`: what the games have in common. `link.js` connects the phones, `config.js` holds its settings, `fonts/` the typeface and `vendor/` the two libraries, with their licences. `board/` is everything the board games share: the table and pieces in 3D, the die, turns, the lobby and sounds.
+- `shared/`: what the games have in common. `link.js` connects the phones, `config.js` holds its settings, `colours.js` lets everyone choose a colour, `fonts/` the typeface and `vendor/` the two libraries, with their licences. `board/` is everything the board games share: the table and pieces in 3D, the die, turns, the lobby and sounds.
 
 `npm test` runs every game's tests. `npm start` serves the site at http://localhost:8080.
