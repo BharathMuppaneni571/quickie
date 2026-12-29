@@ -27,15 +27,15 @@ The striking phone sends the stroke and its result. The other phone replays the 
 
 The game follows the Laws of Carrom for singles, as published at [carrom.co.uk](https://www.carrom.co.uk/?p=62), and the comments in `js/rules.js` give the law numbers. That covers the toss, three tries to break, turns, dues placed by the opponent, taking and covering the queen, every way a board can end, scoring to 25, the eight-board limit, best of three, and the optional 15-second limit.
 
-The board is drawn to the measurements in Section I: 74 cm across, 4.45 cm pockets, a 15 g striker and 5.25 g men. A full stroke makes about three and a half runs of the board, the smoothness the laws ask for.
+The board is drawn to the measurements in Section I: 74 cm across, 4.45 cm pockets, a 15 g striker and 5.25 g coins. A full stroke makes about three and a half runs of the board, the smoothness the laws ask for.
 
 What a flat screen can't show:
 
-- Men never jump off the board or stand on edge (65 to 71).
+- Coins never jump off the board or stand on edge (65 to 71).
 - Rules on hands, elbows, seating, powder and umpires don't apply (33 to 38, 115 to 136).
 - The toss winner always breaks, since choosing a side means nothing here (39).
 - When a foul gives the opponent an extra point "if demanded", the game always demands it (108 to 112).
-- If both players' last men drop together after the queen is settled, the laws give no score, so the striking player wins by 3 if they covered her and by 1 if not.
+- If both players' last coins drop together after the queen is settled, the laws give no score, so the striking player wins by 3 if they covered her and by 1 if not.
 
 ## Code
 
