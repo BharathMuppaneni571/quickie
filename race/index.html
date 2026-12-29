@@ -4,19 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Hill Race: race your friends by link</title>
-<meta name="description" content="Cars and autos on a gravel road up through the pine hills. Send a link and race up to three friends, phone to phone.">
+<meta name="description" content="Cars and autos on five tracks: pine hills, a high mountain pass, a city, deep tunnels and a coast road. Send a link and race up to three friends, phone to phone.">
 <meta name="theme-color" content="#15232a">
 <meta property="og:title" content="Hill Race">
-<meta property="og:description" content="Come and race me up through the pine hills.">
+<meta property="og:description" content="Come and race me: hills, mountains, city, tunnels or coast.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://bharathmuppaneni571.github.io/quickie/race/img/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="img/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script type="importmap">{"imports":{"./js/drive.js":"./js/drive.js?r=3","./js/geo.js":"./js/geo.js?r=3","./js/ground.js":"./js/ground.js?r=3","./js/plants.js":"./js/plants.js?r=3","./js/race.js":"./js/race.js?r=3","./js/sky.js":"./js/sky.js?r=3","./js/sound.js":"./js/sound.js?r=3","./js/stage.js":"./js/stage.js?r=4","./js/town.js":"./js/town.js?r=3","./js/track.js":"./js/track.js?r=3","./js/vehicles.js":"./js/vehicles.js?r=3","./js/world.js":"./js/world.js?r=3","../shared/friends.js":"../shared/friends.js?r=3","../shared/colours.js":"../shared/colours.js?r=1","../shared/config.js":"../shared/config.js?r=1","../shared/link.js":"../shared/link.js?r=1","../shared/vendor/three.js":"../shared/vendor/three.js?r=4"}}</script>
+<script type="importmap">{"imports":{"./js/cave.js":"./js/cave.js?r=1","./js/city.js":"./js/city.js?r=1","./js/coast.js":"./js/coast.js?r=1","./js/crag.js":"./js/crag.js?r=1","./js/drive.js":"./js/drive.js?r=3","./js/facades.js":"./js/facades.js?r=1","./js/geo.js":"./js/geo.js?r=3","./js/ground.js":"./js/ground.js?r=4","./js/mine.js":"./js/mine.js?r=1","./js/palms.js":"./js/palms.js?r=1","./js/pass.js":"./js/pass.js?r=1","./js/plants.js":"./js/plants.js?r=4","./js/race.js":"./js/race.js?r=4","./js/rock.js":"./js/rock.js?r=1","./js/sea.js":"./js/sea.js?r=1","./js/sky.js":"./js/sky.js?r=4","./js/sound.js":"./js/sound.js?r=3","./js/stage.js":"./js/stage.js?r=5","./js/street.js":"./js/street.js?r=1","./js/town.js":"./js/town.js?r=3","./js/track.js":"./js/track.js?r=4","./js/vehicles.js":"./js/vehicles.js?r=3","./js/world.js":"./js/world.js?r=4","../shared/friends.js":"../shared/friends.js?r=3","../shared/colours.js":"../shared/colours.js?r=1","../shared/config.js":"../shared/config.js?r=1","../shared/link.js":"../shared/link.js?r=1","../shared/vendor/three.js":"../shared/vendor/three.js?r=4"}}</script>
 <link rel="preload" href="../shared/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/race.css?r=6">
+<link rel="stylesheet" href="css/race.css?r=7">
 <link rel="stylesheet" href="../shared/colours.css?r=1">
 <link rel="stylesheet" href="../shared/friends.css?r=1">
 <link rel="stylesheet" href="../shared/look.css?r=1">
@@ -26,7 +26,7 @@
 <main id="home" class="home">
   <div class="words" id="front">
     <h1>Hill Race</h1>
-    <p>Cars and autos, up a gravel road through the pine hills. Send the link and race one friend, or up to three.</p>
+    <p>Cars and autos through hills, mountains, a city, tunnels and along the coast. Send the link and race one friend, or up to three.</p>
     <div class="actions">
       <button type="button" class="btn main" id="resume" hidden></button>
       <div class="with-friends"><button type="button" class="btn main" id="goOnline">Race friends by link</button><button type="button" class="btn history" id="friendsBtn" aria-label="Friends you've played with"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.500 8.500 0 1 0 2.700-6.200L3.500 8.300"/><path d="M3.500 3.800v4.500H8"/><path d="M12 7.300V12l3.200 2"/></svg></button></div>
@@ -83,7 +83,14 @@
       <label><input type="radio" name="kind" value="auto"><span><img src="img/auto.jpg" alt="" width="480" height="300"><b>Auto</b><small>Quicker to pull away and turn</small></span></label>
     </fieldset>
     <div id="raceOptions">
-      <fieldset class="four"><legend>Weather</legend>
+      <fieldset><legend>Track</legend><div class="tracks" id="tracks">
+        <label><input type="radio" name="place" value="hills" checked><span><img src="img/track-hills.jpg" alt="" width="300" height="225"><b>Pine Hills</b></span></label>
+        <label><input type="radio" name="place" value="pass"><span><img src="img/track-pass.jpg" alt="" width="300" height="225"><b>High Pass</b></span></label>
+        <label><input type="radio" name="place" value="city"><span><img src="img/track-city.jpg" alt="" width="300" height="225"><b>City</b></span></label>
+        <label><input type="radio" name="place" value="mine"><span><img src="img/track-mine.jpg" alt="" width="300" height="225"><b>Deep Tunnels</b></span></label>
+        <label><input type="radio" name="place" value="coast"><span><img src="img/track-coast.jpg" alt="" width="300" height="225"><b>Coast Road</b></span></label>
+      </div></fieldset>
+      <fieldset class="four" id="weather"><legend>Weather</legend>
         <label><input type="radio" name="mood" value="morning" checked><span>Morning</span></label>
         <label><input type="radio" name="mood" value="monsoon"><span>Monsoon</span></label>
         <label><input type="radio" name="mood" value="dusk"><span>Evening</span></label>
@@ -123,8 +130,10 @@
   <h2 tabindex="-1" autofocus>How to drive</h2>
   <h3>Steer and brake</h3>
   <p>You speed up by yourself. Hold the arrows to steer, and brake before the tight bends, where the red and white boards are. On a keyboard, use the left, right and down arrows, or A, D and S.</p>
-  <h3>Stay on the gravel</h3>
-  <p>The soft ground beside the road slows you down and slides more. The stone walls in the hamlet don't move.</p>
+  <h3>Stay on the road</h3>
+  <p>The ground beside the road slows you down and slides more. Walls and rock don't move.</p>
+  <h3>Five tracks</h3>
+  <p>Pick Pine Hills, High Pass, City, Deep Tunnels or Coast Road when you set up a race, and the weather with it.</p>
   <h3>Nitro</h3>
   <p>The ring round the bolt fills as you drive, a little quicker while you slide or sit behind someone. When it's full, tap it and the whole lot goes off at once. Then it fills again. On a keyboard, use the up arrow or W.</p>
   <h3>Tuck in behind</h3>
@@ -138,6 +147,6 @@
 
 <div class="toast" id="toast" role="status"></div>
 <noscript>Hill Race needs JavaScript to run.</noscript>
-<script type="module" src="js/main.js?r=7"></script>
+<script type="module" src="js/main.js?r=8"></script>
 </body>
 </html>

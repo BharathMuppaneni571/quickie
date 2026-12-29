@@ -1,7 +1,7 @@
 // The picture: renderer, camera, racers, dust and rain, and how much detail this phone gets.
 
 import { THREE, rng, at, clamp, lerp, noise } from './geo.js';
-import { LENGTH, START, bend } from './track.js';
+import { LENGTH, START, bend, lay } from './track.js';
 import { buildWorld, glow, MOODS } from './world.js';
 import { vehicle, driver, readyShapes } from './vehicles.js';
 import { time, lookUp } from './ground.js';
@@ -24,6 +24,8 @@ const DETAIL = [
   { ratio: 1.8, shadow: 2048, far: 0.9, live: false, grass: 0.6, fine: 1 },
   { ratio: 2, shadow: 3072, far: 1.5, live: true, grass: 1, fine: 1 },
 ];
+/** Places that build themselves; the rest stand on the grid of land in world.js. */
+const BUILDERS = { city: async () => (await import('./city.js')).buildCity, coast: async () => (await import('./coast.js')).buildCoast, mine: async () => (await import('./mine.js')).buildMine };
 const V = THREE.Vector3;
 const disc = (soft) => { const c = document.createElement('canvas'); c.width = c.height = 128; soft(c.getContext('2d')); const t = new THREE.CanvasTexture(c); return t; };
 
@@ -39,10 +41,10 @@ export class Stage {
   }
 
   /** Build the place in this light, unless it is already standing. */
-  async load(mood, onShare = () => {}) {
-    if (this.mood === mood && this.world) return true;
+  async load(mood, onShare = () => {}, place = 'hills') {
+    if (this.mood === mood && this.place === place && this.world) return true;
     const mine = this.loading = {};
-    this.world?.free(); this.world = null; this.mood = mood;
+    this.world?.free(); this.world = null; this.mood = mood; this.place = place; lay(place);
     if (this.gl) { this.gl.dispose(); this.gl.forceContextLoss(); this.gl.domElement.remove(); }
     const gl = this.gl = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     gl.shadowMap.type = THREE.PCFShadowMap; gl.toneMapping = THREE.CustomToneMapping; gl.toneMappingExposure = MOODS[mood].exp;
@@ -50,7 +52,7 @@ export class Stage {
     this.holder.prepend(gl.domElement);
     const pause = async (share) => { onShare(share); await new Promise((r) => setTimeout(r, 12)); if (this.loading !== mine) throw new Error('superseded'); };
     let world;
-    try { await document.fonts.load('800 100px "Anek Latin"').catch(() => {}); await readyShapes(); await pause(0.02); world = await buildWorld(gl, mood, pause, { wide: this.level > 2 ? 4096 : 3072 }); } catch (e) { if (e.message === 'superseded') return false; throw e; }
+    try { await document.fonts.load('800 100px "Anek Latin"').catch(() => {}); await readyShapes(); await pause(0.02); const build = await BUILDERS[place]?.() || buildWorld; await pause(0.03); world = await build(gl, mood, pause, { wide: this.level > 2 ? 4096 : 3072 }); } catch (e) { if (e.message === 'superseded') return false; throw e; }
     this.world = world; this.racers = []; this.addDust(); this.addTracks(); this.addStreaks(); if (world.mood.wet) this.addRain(); else this.rain = this.splash = null; if (world.mood.snow) this.addSnow(); else this.flakes = null;
     this.setDetail(this.level);
     this.resize();
@@ -124,7 +126,7 @@ export class Stage {
     if (r.beam) { const b = this.world.deck(o.d + 9.5 * Math.cos(o.h), clamp(o.x + 9.5 * Math.sin(o.h), -7, 7)); b.m.elements[13] += 0.1; r.beam.matrix.copy(b.m).multiply(at(0, 0, 0, -Math.PI / 2, 0, Math.PI + yaw)); r.beam.matrixWorldNeedsUpdate = true; }
     // Dust off the verge, smoke from a slide, spray in the rain.
     const { wet, snow } = this.world.mood, slide = Math.abs(o.slip || 0) > 0.16, want = o.v > 5 ? (o.dirt ? 34 : wet ? 26 : slide ? 40 : 10 + o.v * 0.5) + (o.burn ? 16 : 0) : 0; r.puffs = Math.min(6, (r.puffs || 0) + want * dt * (far < 90 ? 1 : 0.4));
-    while (r.puffs > 1) { r.puffs--; const s = Math.random() > 0.5 ? 1 : -1, a = this.world.deck(o.d - (tuk ? 1.2 : 1.6), o.x + s * (tuk ? 0.62 : 0.76)); this.puff(a, o.v, wet && !o.dirt ? 1 : snow ? 3 : 0, o.dirt || slide ? 0.9 : 0.42); }
+    while (r.puffs > 1) { r.puffs--; const s = Math.random() > 0.5 ? 1 : -1, a = this.world.deck(o.d - (tuk ? 1.2 : 1.6), o.x + s * (tuk ? 0.62 : 0.76)); this.puff(a, o.v, wet && !o.dirt ? 1 : snow ? 3 : this.world.paved ? 2 : 0, o.dirt || slide ? 0.9 : 0.42); }
   }
   inv = new THREE.Matrix4();
 
@@ -175,7 +177,7 @@ export class Stage {
     d.p.copy(q.p).add(new V(j() * 0.3, 0.12, j() * 0.3)); d.v.copy(q.t).multiplyScalar(v * 0.25).add(new V(j() * 1.6, 0.9 + Math.random() * 1.2, j() * 1.6));
   }
   moveDust(dt) {
-    const g = this.dustPts.geometry, P = g.attributes.position, L = g.attributes.look, C = g.attributes.tint, tint = this.dustTint ||= [new THREE.Color('#b98f66'), new THREE.Color('#dfe6e6'), new THREE.Color('#cfccc6'), new THREE.Color('#eef3f8')], dim = this.mood === 'dusk' ? 0.55 : this.mood === 'monsoon' ? 0.8 : 1;
+    const g = this.dustPts.geometry, P = g.attributes.position, L = g.attributes.look, C = g.attributes.tint, tint = this.dustTint ||= [new THREE.Color('#b98f66'), new THREE.Color('#dfe6e6'), new THREE.Color('#cfccc6'), new THREE.Color('#eef3f8')], dim = this.world.mood.dust ?? (this.mood === 'dusk' ? 0.55 : this.mood === 'monsoon' ? 0.8 : 1);
     this.dust.forEach((d, i) => { d.age += dt; const k = d.age / d.life; if (k >= 1) { L.setXY(i, 0, 0); return; } d.v.multiplyScalar(1 - 2.2 * dt); d.p.addScaledVector(d.v, dt); P.setXYZ(i, d.p.x, d.p.y, d.p.z); L.setXY(i, d.size * (1 + k * 3.4), d.a * (1 - k) * Math.min(1, k * 7)); const c = tint[d.sort]; C.setXYZ(i, c.r * dim, c.g * dim, c.b * dim); });
     P.needsUpdate = L.needsUpdate = C.needsUpdate = true; this.dustPts.material.uniforms.h.value = this.holder.clientHeight * this.gl.getPixelRatio();
   }

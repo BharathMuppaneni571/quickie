@@ -220,6 +220,11 @@ fieldset input:disabled + span { opacity: 0.4; }
 .rides img { display: block; width: 100%; height: auto; margin-bottom: 7px; }
 .rides b { font-size: 19px; font-weight: 700; }
 .rides small { font-size: 14.5px; font-weight: 450; padding: 0 8px; }
+.tracks { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity; margin: 0 -22px; padding: 2px 22px 6px; scroll-padding: 0 22px; position: relative; overscroll-behavior-x: contain; scrollbar-width: thin; }
+.tracks label { flex: 0 0 138px; scroll-snap-align: center; }
+.tracks label > span { align-content: start; gap: 6px; padding: 0 0 8px; overflow: hidden; }
+.tracks img { display: block; width: 100%; height: auto; }
+.tracks b { font-size: 17px; font-weight: 650; }
 .sheet .row { margin-top: 20px; }
 .sheet:has(.stay) { scroll-padding-bottom: 96px; }
 .sheet .row.stay { position: sticky; bottom: calc(-22px - var(--safe-b)); margin: 6px -22px calc(-22px - var(--safe-b)); padding: 12px 22px calc(14px + var(--safe-b)); background: var(--chalk); border-top: 1px solid #c9d6cb; }

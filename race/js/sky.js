@@ -24,8 +24,8 @@ export function makeSky(M, sunDir, tex) {
 /** Light from all round for paint, glass and puddles: the sky, dark woods on the skyline, and the ground below. */
 export function surroundings(gl, sky, M) {
   const pm = new THREE.PMREMGenerator(gl), s = new THREE.Scene(), k = sky.clone(); s.add(k);
-  const f = new THREE.Mesh(new THREE.CircleGeometry(92, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: C(M.snow ? '#aab4c4' : '#4c4a2c').multiplyScalar(M.dim ?? 1), fog: false })); f.position.y = -3; s.add(f);
-  const wood = new THREE.MeshBasicMaterial({ color: C('#1a2611').multiplyScalar(M.dim ?? 1), fog: false }); for (let i = 0; i < 44; i++) { const a = i * 2.399, c = new THREE.Mesh(new THREE.ConeGeometry(4.5, 9 + (i * 7 % 11), 6), wood); c.position.set(Math.cos(a) * 56, 2, Math.sin(a) * 56); s.add(c); }
+  const f = new THREE.Mesh(new THREE.CircleGeometry(92, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: C(M.earth ? M.earth : M.snow ? '#aab4c4' : M.bare ? (M.wet ? '#5a5850' : '#857059') : '#4c4a2c').multiplyScalar(M.dim ?? 1), fog: false })); f.position.y = -3; s.add(f);
+  const wood = new THREE.MeshBasicMaterial({ color: C(M.wood ? M.wood : M.bare ? (M.wet ? '#3c4142' : M.snow ? '#7f8a96' : '#54463a') : '#1a2611').multiplyScalar(M.dim ?? 1), fog: false }); for (let i = 0; i < 44; i++) { const a = i * 2.399, c = new THREE.Mesh(M.bare ? new THREE.ConeGeometry(15, 9 + (i * 7 % 11), 6) : new THREE.ConeGeometry(4.5, 9 + (i * 7 % 11), 6), wood); c.position.set(Math.cos(a) * 56, 2, Math.sin(a) * 56); s.add(c); }
   const t = pm.fromScene(s, 0, 0.1, 200).texture; pm.dispose(); return t;
 }
 
@@ -37,7 +37,7 @@ export function peaks(gl, M, sunDir, eyeY, wide = 4096) {
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(ix, 1)); g.instanceCount = SECT;
   g.setAttribute('sect', new THREE.InstancedBufferAttribute(new Float32Array([...Array(SECT).keys()]), 1));
   const vary = 'varying vec3 vP; varying vec3 vN;';
-  const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, precision: 'highp', uniforms: { sun: { value: sunDir }, sc: { value: C(M.sunC).multiplyScalar(M.sunI) }, sky: { value: C(M.top).lerp(C(M.mid), 0.45).multiplyScalar(M.sky) }, haze: { value: C(M.haze) }, sh: { value: C(M.sunHaze) }, air: { value: M.farAir }, line: { value: M.snowLine } },
+  const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, precision: 'highp', uniforms: { sun: { value: sunDir }, sc: { value: C(M.peakC || M.sunC).multiplyScalar(M.peakI ?? M.sunI) }, sky: { value: C(M.top).lerp(C(M.mid), 0.45).multiplyScalar(M.sky) }, haze: { value: C(M.haze) }, sh: { value: C(M.sunHaze) }, air: { value: M.farAir }, line: { value: M.snowLine } },
     vertexShader: `attribute float sect; ${vary}
       float h2(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q, q.yzx+33.33); return fract((q.x+q.y)*q.z); }
       float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
@@ -52,7 +52,7 @@ export function peaks(gl, M, sunDir, eyeY, wide = 4096) {
       float fb(vec2 p){ return n2(p)*.55 + n2(p*2.1+9.)*.3 + n2(p*4.3+3.)*.15; }
       void main(){ vec3 n = normalize(vN); float R = length(vP.xz), f = fb(vP.xz*.013+20.), ff = fb(vec2(vP.x+vP.z, vP.y*1.6)*.03+60.); n = normalize(n + vec3(f-.5, 0., ff-.5)*.34); float y = vP.y;
         float snow = smoothstep(line, line+260., y+(f-.5)*320.)*smoothstep(.27,.47, n.y+(ff-.5)*.20+(f-.5)*.12);
-        vec3 c = mix(vec3(.022,.042,.018), vec3(.060,.080,.028), f); c = mix(c, vec3(.150,.135,.125)*(.6+.8*ff), smoothstep(.86,.62,n.y)*smoothstep(150.,420.,y)); c = mix(c, vec3(.155,.150,.155)*(.55+.9*ff), smoothstep(line-120.,line+220.,y)); c = mix(c, vec3(.84,.89,.96), snow);
+        vec3 c = ${M.bare ? 'mix(vec3(.17,.115,.075), vec3(.27,.20,.14), f)' : 'mix(vec3(.022,.042,.018), vec3(.060,.080,.028), f)'}; c = mix(c, ${M.bare ? 'vec3(.23,.165,.125)' : 'vec3(.150,.135,.125)'}*(.6+.8*ff), smoothstep(.86,.62,n.y)*smoothstep(150.,420.,y)); c = mix(c, vec3(.155,.150,.155)*(.55+.9*ff), smoothstep(line-120.,line+220.,y)); ${M.bare ? 'float rib = fb(vec2(atan(vP.x,vP.z)*130. + f*5., y*.0045 + ff*1.5)); snow *= 1. - .82*smoothstep(.50,.66, rib + (.80-n.y)*.42 - (y-line)*.00012);' : ''} c = mix(c, ${M.bare ? 'vec3(.64,.70,.80)*(.86+.28*ff)' : 'vec3(.84,.89,.96)'}, snow);
         float lit = max(dot(n,sun),0.); vec3 o = c*(sc*lit*.318*1.0 + sky*(.6+.4*n.y)*.42);
         vec3 v = normalize(vec3(vP.x,0.,vP.z)); float F = 1.-exp(-R*air*(.55+.45*exp(-max(y,0.)*.0016))); o = mix(o, mix(haze, sh, pow(max(dot(v,sun),0.),5.)), F); gl_FragColor = vec4(o,1.); }` });
   const m = new THREE.Mesh(g, mat); m.frustumCulled = false; const s = new THREE.Scene(); s.add(m);

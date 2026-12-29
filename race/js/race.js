@@ -6,11 +6,14 @@ import { KINDS, vehicle } from './drive.js';
 
 export const SEATS = 4;
 export const MOODS = ['morning', 'monsoon', 'dusk', 'snow'];
+/** The tracks, each with the weather it can have, its best look first. */
+export const TRACKS = { hills: MOODS, pass: MOODS, city: ['dusk', 'morning', 'monsoon'], mine: ['dusk'], coast: ['morning', 'dusk', 'monsoon'] };
+export const HOME = 'hills';              // the first track, and the one meant when none is named
 export const LAPS = [1, 3, 5];
 export const AFTER_FIRST = 45000;        // how long the others get once someone is home
 
 /** grid[seat] is the starting place, 0 at the front, or null for someone not in this race. */
-export function newRace({ n, laps, mood, seats, last = null, random = Math.random }) {
+export function newRace({ n, laps, mood, place = HOME, seats, last = null, random = Math.random }) {
   let order = [...seats];
   if (last) {
     // Whoever did worst last time starts in front.
@@ -18,7 +21,7 @@ export function newRace({ n, laps, mood, seats, last = null, random = Math.rando
     order.sort((a, b) => was(b) - was(a));
   } else for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
   const grid = Array(SEATS).fill(null); order.forEach((s, i) => { grid[s] = i; });
-  return { n, laps, mood, at: null, grid, done: Array(SEATS).fill(null), result: null };
+  return { n, laps, mood, place, at: null, grid, done: Array(SEATS).fill(null), result: null };
 }
 export const racing = (race) => race.grid.flatMap((g, s) => (g === null ? [] : [s]));
 export const goal = (race) => race.laps * LENGTH;
@@ -46,7 +49,7 @@ const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= l
 const seat = (v) => Number.isInteger(v) && v >= 0 && v < SEATS;
 const time = (v) => v === null || num(v, 0, 36e5);
 export const validKind = (k) => Object.hasOwn(KINDS, k);
-export const validOpts = (o) => !!o && MOODS.includes(o.mood) && LAPS.includes(o.laps);
+export const validOpts = (o) => !!o && Object.hasOwn(TRACKS, o.place ?? HOME) && TRACKS[o.place ?? HOME].includes(o.mood) && LAPS.includes(o.laps);
 export function validRace(r) {
   return !!r && typeof r === 'object' && num(r.n, 1, 1e6) && validOpts(r) && (r.at === null || num(r.at, 1e12, 1e13))
     && Array.isArray(r.grid) && r.grid.length === SEATS && r.grid.every((g) => g === null || seat(g))

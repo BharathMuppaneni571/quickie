@@ -21,7 +21,7 @@ const leafArt = (seed, tones, bloom, slim = 0.55) => canvas(512, 576, (g) => {
 });
 
 /** Leaves: light by the round of the whole crown, glow a little against the sun, sway, and hold their cover far away. */
-function leafMaterial(map, { flat = false, sway = 1, snow = 0, sun } = {}) {
+export function leafMaterial(map, { flat = false, sway = 1, snow = 0, sun, flap = 0 } = {}) {
   const m = new THREE.MeshStandardMaterial({ map, vertexColors: !flat, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.82, envMapIntensity: 0.45, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }), W = map.image?.width || 256;
   m.onBeforeCompile = (s) => {
     s.uniforms.uT = time; s.uniforms.uSun = { value: sun };
@@ -29,7 +29,8 @@ function leafMaterial(map, { flat = false, sway = 1, snow = 0, sun } = {}) {
       vUp = normal;
       #ifdef USE_INSTANCING
       vec3 wp0 = instanceMatrix[3].xyz; float gust = .6 + .5*sin(uT*.7 + wp0.x*.05 + wp0.z*.03); float ph = uT*1.5 + wp0.x*.37 + wp0.z*.23, sc = length(instanceMatrix[1].xyz);
-      float high = position.y; transformed.x += ${(0.011 * sway).toFixed(4)}*gust*(sin(ph)*high*high + ${flat ? '0.' : '.35*sin(uT*4.3 + position.x*40./sc*3. + position.y*31.)*length(position.xz)'}); transformed.z += ${(0.008 * sway).toFixed(4)}*gust*cos(ph*.83)*high*high;
+      float high = position.y; transformed.x += ${(0.011 * sway).toFixed(4)}*gust*(sin(ph)*high*high + ${flat ? '0.' : '.35*sin(uT*4.3 + position.x*40./sc*3. + position.y*31.)*length(position.xz)'}); transformed.z += ${(0.008 * sway).toFixed(4)}*gust*cos(ph*.83)*high*high;${flap ? `
+      transformed.y += ${flap.toFixed(3)}*gust*sin(uT*2.1 + position.x*11. + position.z*9. + wp0.x)*dot(position.xz, position.xz);` : ''}
       #endif`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uSun; varying vec3 vUp;')
       .replace('#include <map_fragment>', `vec4 leaf = texture2D(map, vMapUv); ${flat ? 'leaf.rgb *= leaf.rgb*vec3(.62,.80,.66);' : ''} vec2 lx = dFdx(vMapUv)*${W}., ly = dFdy(vMapUv)*${W}.; float mip = max(0., .5*log2(max(dot(lx,lx), dot(ly,ly)))); leaf.a = min(1., leaf.a*(1. + mip*.32)); diffuseColor *= leaf;`)
@@ -89,12 +90,12 @@ export function stone(sd, fine) {
 }
 
 /** Draw a plant once from the side and keep the picture, for copies too far off to need more. */
-function flatten(gl, geo, map, wide, w, h) {
+export function flatten(gl, geo, map, wide, w, h) {
   const rt = new THREE.WebGLRenderTarget(w, h, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: 2 }), cam = new THREE.OrthographicCamera(-wide, wide, 1, -0.02, -5, 5), s = new THREE.Scene(); cam.position.z = 1;
   const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { map: { value: map } }, vertexShader: 'attribute vec3 color; varying vec2 u; varying vec3 c; void main(){ u = uv; c = color; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'uniform sampler2D map; varying vec2 u; varying vec3 c; void main(){ vec4 t = texture2D(map,u); if (t.a < .4) discard; gl_FragColor = vec4(sqrt(min(t.rgb*c, 1.)), 1.); }' });
   s.add(new THREE.Mesh(geo, m)); const was = gl.getClearColor(new THREE.Color()), wa = gl.getClearAlpha(); gl.setClearColor('#48603a', 0); gl.setRenderTarget(rt); gl.clear(); gl.render(s, cam); gl.setRenderTarget(null); gl.setClearColor(was, wa); m.dispose(); return rt.texture;
 }
-const twoFaces = (wide, faces = 2) => { const c = strips(), up = new V(0, 0.4, 0); for (let i = 0; i < faces; i++) { const a = i / faces * Math.PI + 0.4, s = new V(Math.cos(a), 0, Math.sin(a)); const n = new V(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(0.35).add(up).normalize(); c.add(new V(0, -0.02, 0).addScaledVector(s, -wide), s.clone().multiplyScalar(wide * 2), new V(0, 0.51, 0), 0, n, 1, 1, 1, 0, 1); } const g = c.geo(); const P = g.attributes.position; for (let i = 0; i < P.count; i++) P.setY(i, P.getY(i) + 0.51); return g; };
+export const twoFaces = (wide, faces = 2) => { const c = strips(), up = new V(0, 0.4, 0); for (let i = 0; i < faces; i++) { const a = i / faces * Math.PI + 0.4, s = new V(Math.cos(a), 0, Math.sin(a)); const n = new V(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(0.35).add(up).normalize(); c.add(new V(0, -0.02, 0).addScaledVector(s, -wide), s.clone().multiplyScalar(wide * 2), new V(0, 0.51, 0), 0, n, 1, 1, 1, 0, 1); } const g = c.geo(); const P = g.attributes.position; for (let i = 0; i < P.count; i++) P.setY(i, P.getY(i) + 0.51); return g; };
 
 export function makePlants(gl, sun, { snow = 0, crag, cragN }) {
   const nt = texture(needleArt(), false), rose = texture(leafArt(5, ['#4a6a2a', '#5c8234', '#3c5a20', '#76964a'], ['#e0183c', '#ff4a62', '#c01030']), false), leaf = texture(leafArt(4, ['#4c6a22', '#5f8030', '#3c561c', '#7b9440']), false), gold = texture(leafArt(9, ['#8a8a2c', '#a89a34', '#6f7a28', '#bfa03c'], null, 0.7), false);

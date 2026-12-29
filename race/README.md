@@ -2,12 +2,13 @@
 
 **Play it now: [bharathmuppaneni571.github.io/quickie/race](https://bharathmuppaneni571.github.io/quickie/race/)**
 
-A race for two to four, phone to phone, on a gravel road that climbs from a lakeside hamlet through pine hills, under snow peaks, and back. One of the games in [Quickie](../README.md).
+A race for two to four, phone to phone, on five tracks. One of the games in [Quickie](../README.md).
 
 - Cars and autos: cars have the higher top speed, autos pull away and turn quicker, and a lap takes about the same in either.
 - Everyone picks their own colour from six, and no two share one.
 - Nitro: the ring round the bolt fills as you drive, quicker while you slide or sit behind someone. One tap burns all of it, and then it fills again.
-- Morning, monsoon, evening or snow, over one, three or five laps. The monsoon road has less grip.
+- Five tracks: Pine Hills, a gravel road up from a lakeside hamlet; High Pass, bare mountains under a monastery; City, a bazaar, a metro line and a flyover; Deep Tunnels, an old mine and the caves behind it; and Coast Road, a fishing village, red cliffs and backwaters.
+- Morning, monsoon, evening or snow, over one, three or five laps. The monsoon road has less grip. Snow falls only in the hills and on the pass, and the tunnels have no weather.
 - Whoever came last starts in front in the next race.
 - Someone who drops off can come back through the same link and carries on from where they were.
 - Practise on your own against three computer drivers.
@@ -22,10 +23,14 @@ The picture steps itself down on phones that can't keep up, by drawing fewer dot
 
 | File | What it does |
 | --- | --- |
-| `js/track.js` | The road, and the hills around it |
+| `js/track.js` | The road of each track, and the shape of the land around it |
 | `js/drive.js` | How vehicles move, bump, tow and burn nitro, and the computer drivers |
 | `js/race.js` | The grid, places and results, and checks on what other phones send |
-| `js/world.js`, `js/town.js` | The place, in its four kinds of weather |
+| `js/world.js`, `js/town.js` | Pine Hills, and the parts that every place on open land shares |
+| `js/pass.js`, `js/crag.js`, `js/rock.js` | What High Pass adds: flags, the monastery and its crag, layered rock |
+| `js/city.js`, `js/facades.js`, `js/street.js` | City: streets and wet road, buildings, and everything along the kerb |
+| `js/coast.js`, `js/palms.js`, `js/sea.js` | Coast Road: the village and cliffs, palms, and the water |
+| `js/mine.js`, `js/cave.js` | Deep Tunnels, all of it under the ground, and the rock, crystal, water and baked lamplight it is made of |
 | `js/ground.js` | Land, gravel road, and the grass that travels with the camera |
 | `js/plants.js` | Pines, trees, bushes and stones, each in three weights |
 | `js/sky.js` | Sky and snow peaks |
