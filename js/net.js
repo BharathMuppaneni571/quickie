@@ -1,8 +1,13 @@
 // A direct phone-to-phone link. Public relays only introduce the two browsers; after
 // that everything in the game travels between them, encrypted, with no server of ours.
 
-import { joinRoom } from '../vendor/trystero.js';
 import { RELAYS, TURN } from './config.js';
+
+// The library gives a browser one identity per load, and the other phone ignores a returning
+// identity for up to a minute. A new address fragment loads a fresh copy from the browser's
+// own cache, so every time we join we are new and get picked up at once.
+let copies = 0;
+const freshLibrary = () => import(`../vendor/trystero.js#${++copies}`);
 
 const APP = 'breysonlabs-carroms-1';
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -29,24 +34,29 @@ export class Link {
     window.addEventListener('online', this.wake);
   }
 
-  join() {
+  async join() {
     const gen = ++this.generation;
     this.joinedAt = Date.now();
     const config = { appId: APP, password: this.code };
     if (RELAYS.length) config.relayConfig = { urls: RELAYS };
     if (TURN.length) config.turnConfig = TURN;
+    let room;
     try {
-      this.room = joinRoom(config, this.code);
+      const { joinRoom } = await freshLibrary();
+      if (this.stopped || gen !== this.generation) return;
+      room = joinRoom(config, this.code);
     } catch {
-      this.h.onTrouble('unsupported');
-      return;
+      if (!('RTCPeerConnection' in window)) this.h.onTrouble('unsupported');
+      return;                                           // offline: the heartbeat tries again
     }
+    this.room = room;
     const live = () => !this.stopped && gen === this.generation;
     this.action = this.room.makeAction('m');
     this.action.onMessage((data, { peerId }) => {
       if (!live() || !data || typeof data !== 'object') return;
       this.peers.set(peerId, Date.now());
       if (data.k !== 'ping') this.h.onMsg(data, peerId);
+      else if (data.ask) this.send({ k: 'ping' }, peerId);
     });
     this.room.onPeerJoin(({ peerId }) => {
       if (!live()) return;
@@ -72,22 +82,34 @@ export class Link {
   heartbeat() {
     const now = Date.now();
     for (const [id, heard] of [...this.peers]) if (now - heard > 14000) this.drop(id);
-    if (this.peers.size) this.send({ k: 'ping' });
-    else if (now - this.joinedAt > 45000 && document.visibilityState === 'visible') this.rejoin();
+    if (this.peers.size) { this.send({ k: 'ping' }); this.tries = 0; return; }
+    // Nobody here: look again, a little less often each time.
+    const wait = Math.min(60000, 15000 * 1.5 ** (this.tries || 0));
+    if (now - this.joinedAt > wait && document.visibilityState === 'visible') {
+      this.tries = (this.tries || 0) + 1;
+      this.rejoin();
+    }
   }
 
-  /** Coming back from another app: the old connection is often dead, so look again. */
+  /** Coming back from another app: the old line is often dead, so test it and look again. */
   checkSoon() {
-    this.send({ k: 'ping' });
+    const asked = Date.now();
+    this.tries = 0;
+    this.send({ k: 'ping', ask: true });
     clearTimeout(this.soon);
-    this.soon = setTimeout(() => { if (!this.peers.size && Date.now() - this.joinedAt > 8000) this.rejoin(); }, 2500);
+    this.soon = setTimeout(() => {
+      for (const [id, heard] of [...this.peers]) if (heard < asked) this.drop(id);
+      if (!this.peers.size && Date.now() - this.joinedAt > 5000) this.rejoin();
+    }, 3000);
   }
 
   async rejoin() {
     if (this.stopped || this.rejoining) return;
     this.rejoining = true;
     this.generation++;
-    try { await this.room?.leave(); } catch { /* already gone */ }
+    const old = this.room;
+    this.room = this.action = null;
+    try { await Promise.race([old?.leave(), new Promise((r) => setTimeout(r, 1500))]); } catch { /* already gone */ }
     this.rejoining = false;
     if (!this.stopped) this.join();
   }

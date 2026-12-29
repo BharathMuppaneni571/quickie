@@ -40,7 +40,10 @@ const net = { link: null, code: null, id: null, peer: null, peerKey: null, inbox
 
 /* ---------- which seat is where ---------- */
 
-const nearSeat = () => (G.mode === 'online' ? G.seat : G.flat ? 0 : (G.st ? R.actor(G.st) ?? G.nearWas ?? 0 : 0));
+const upright = window.matchMedia('(orientation: portrait)');
+/** Sitting across a flat phone only works upright; held sideways, the board turns to each player. */
+const flatNow = () => G.flat && upright.matches;
+const nearSeat = () => (G.mode === 'online' ? G.seat : flatNow() ? 0 : (G.st ? R.actor(G.st) ?? G.nearWas ?? 0 : 0));
 const mayAct = (seat) => {
   if (!G.st || G.anim || G.tween || R.actor(G.st) !== seat) return false;
   return G.mode === 'local' || (seat === G.seat && G.connected);
@@ -63,7 +66,7 @@ const el = (tag, cls, text) => {
 };
 
 const strips = { near: null, far: null };
-function buildStrip(host) {
+function buildStrip(host, rail) {
   const seat = el('div', 'seat');
   const who = el('div', 'who'), name = el('b'), games = el('span', 'games');
   who.append(name, games);
@@ -79,15 +82,16 @@ function buildStrip(host) {
   put.addEventListener('click', putDown);
   forgo.addEventListener('click', () => act(R.forgoPlacement(G.st)));
   place.append(put, forgo);
-  seat.append(who, score, men, clock, say, place);
+  seat.append(who, score, men, clock, say);
   host.replaceChildren(seat);
-  return { host, name, games, slots, owes, score, say, clock, bar, place, put, filled: -1 };
+  rail.append(place);                    // beside the board, where the slider would be: never off screen
+  return { host, name, games, slots, owes, score, say, clock, bar, place, put, forgo, filled: -1 };
 }
 
 function paintStrip(s, seat) {
   const st = G.st, c = R.colourOf(st, seat);
   s.name.textContent = G.names[seat];
-  s.games.textContent = st.bestOf > 1 ? `${st.games[seat]} ${st.games[seat] === 1 ? 'game' : 'games'}` : '';
+  s.games.textContent = st.games[seat] ? `${st.games[seat]} ${st.games[seat] === 1 ? 'game' : 'games'}` : '';
   s.score.textContent = shownScore(seat);
   // Count what has really dropped so far, so the tray fills as men fall.
   const onBoard = new Set(G.anim ? table.discs.map((d) => d.id) : st.pieces.filter((p) => p.on).map((p) => p.id));
@@ -120,7 +124,6 @@ function paintUi() {
     const placing = st.phase === 'place' && st.placing === seat && mayAct(seat);
     s.place.hidden = !placing;
     if (placing) {
-      s.host.querySelectorAll('.place-row .btn')[1].textContent = `Let ${G.names[1 - seat]} off`;
       s.put.disabled = !G.ghost?.ok;
     }
     let say = '';
@@ -130,14 +133,15 @@ function paintUi() {
       if (isNear) say = net.gone ? `${them} has left. Leave from the menu, or wait in case they come back.` : `The line to ${them}'s phone dropped. The game is safe and picks up when they're back.`;
       else say = net.gone ? 'Left the table' : 'Reconnecting';
     }
-    else if (isNear || G.flat) say = status(st, seat, G.names);
+    else if (isNear || flatNow()) say = status(st, seat, G.names);
     else if (actor === seat && st.phase === 'play') say = 'On strike';
-    if (isNear && canStrike(seat) && G.strokes < 2) say = `${say} Slide the striker, pull back on the board, then let go.`.trim();
+    if (isNear && canStrike(seat) && G.strokes < 2 && say.length < 60) say = `${say} Slide the striker, pull back on the board, then let go.`.trim();
     if (s.say.textContent !== say) s.say.textContent = say;
     s.clock.hidden = !st.clock;
   }
-  $('game').classList.toggle('flat', G.flat);
-  $('farRail').hidden = !G.flat;
+  $('game').classList.toggle('flat', flatNow());
+  $('farRail').hidden = !flatNow();
+  makeRoom();
   placeKnobs();
 }
 
@@ -567,12 +571,38 @@ function show(screen) {
   if (screen === 'home') offerResume();
 }
 
+/** Give the board all the room the names, sliders and messages leave, so nothing is ever pushed
+ *  off a short screen. The room kept for them only grows, or the board would jump about. */
+const kept = {};
+function makeRoom() {
+  const game = $('game');
+  if (game.hidden) return;
+  if (!upright.matches) { game.style.removeProperty('--side'); return; }
+  const tall = (id) => {
+    const css = getComputedStyle($(id));
+    return $(id).firstElementChild.offsetHeight + parseFloat(css.paddingTop) + parseFloat(css.paddingBottom);
+  };
+  const need = Math.ceil(tall('far') + tall('near') + $('nearRail').offsetHeight + $('farRail').offsetHeight);
+  const key = `${game.clientWidth}x${game.clientHeight}${G.flat}`;
+  kept[key] = Math.max(kept[key] || 0, need);
+  game.style.setProperty('--side', `${Math.max(140, Math.min(game.clientWidth - 8, game.clientHeight - kept[key]))}px`);
+}
+
 function fit() {
+  makeRoom();
   const s = $('tableWrap').clientWidth;
   if (s) { table.resize(s); placeKnobs(); redraw(); }
 }
-new ResizeObserver(fit).observe($('tableWrap'));
+const watch = new ResizeObserver(fit);
+for (const id of ['game', 'tableWrap']) watch.observe($(id));
+document.fonts?.ready.then(fit);
 window.addEventListener('orientationchange', () => setTimeout(fit, 250));
+
+upright.addEventListener('change', () => {
+  if (!G.st || G.mode !== 'local' || !G.flat || G.anim) return;
+  G.nearShown = undefined; G.viewTo = G.turnFrom = undefined;
+  aimTheView(); paintUi(); fit();
+});
 
 let lock = null;
 async function keepAwake() {
@@ -591,8 +621,8 @@ function enterGame(st) {
   strips.near.filled = strips.far.filled = -1;
   table.falls = []; table.dust = []; table.ghost = null;
   table.lamp = 0;
-  $('game').classList.toggle('flat', G.flat);
-  $('farRail').hidden = !G.flat;
+  $('game').classList.toggle('flat', flatNow());
+  $('farRail').hidden = !flatNow();
   show('game');
   settle(st);
 }
@@ -908,8 +938,8 @@ window.addEventListener('resize', () => { if (document.body.dataset.screen !== '
 
 /* ---------- start ---------- */
 
-strips.near = buildStrip($('near'));
-strips.far = buildStrip($('far'));
+strips.near = buildStrip($('near'), $('nearRail'));
+strips.far = buildStrip($('far'), $('farRail'));
 rails = [buildRail($('nearRail'), true), buildRail($('farRail'), false)];
 window.addEventListener('hashchange', () => { const c = codeInUrl(); if (c && c !== net.code) openTable(c); });
 show('home');

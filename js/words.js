@@ -40,7 +40,7 @@ export function status(st, seat, names) {
   const lines = said.slice(0, 2);
   if (st.phase === 'place') {
     const n = st.toPlace.length;
-    if (st.placing === seat) return [...lines.slice(-1), `Put ${n === 1 ? 'a man' : `${n} men`} of ${them}'s back inside the circle.`].join(' ');
+    if (st.placing === seat) return [...lines.slice(-1), `Drag ${n === 1 ? `${them}'s man` : `the first of ${them}'s ${n} men`} to a spot in the circle.`].join(' ');
     return [...lines, `${them} is putting ${n === 1 ? 'it' : 'them'} back.`].join(' ');
   }
   if (st.phase !== 'play') return '';
