@@ -7,7 +7,7 @@ import {
   BASE_Y, BASE_CIRCLE_R, BASE_CIRCLE_RED_R, BASE_CIRCLE_X, CENTRE_R, OUTER_R,
 } from './board.js';
 
-const SPAN = (HALF + FRAME) * 2;
+const SPAN = (HALF + FRAME) * 2;        // what the pictures of the board show
 const TAU = Math.PI * 2;
 const INK = '#1f1512';
 const LAC = '#a5122b';
@@ -49,6 +49,7 @@ export class Table {
     this.ghost = null;
     this.striker = null;
     this.size = 0;
+    this.edge = FRAME;         // how much of the frame shows: less of it leaves more room for the playing surface
     this.onArt = null;         // called when a picture arrives and the board should be drawn again
     waiting.add(this);
     for (const n of SPRITES) fetchArt(n);
@@ -57,13 +58,17 @@ export class Table {
   /** A picture has arrived: scale it to this board afresh. */
   fresh() { this.scaled = {}; this.onArt?.(); }
 
-  resize(cssSize) {
+  /** The width of what is drawn, in board centimetres. */
+  get span() { return (HALF + this.edge) * 2; }
+
+  resize(cssSize, edge = this.edge) {
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const px = Math.round(cssSize * dpr);
-    if (!px || (px === this.canvas.width && this.size === cssSize)) return;
+    if (!px || (px === this.canvas.width && this.size === cssSize && this.edge === edge)) return;
+    this.edge = edge;
     this.size = cssSize;
     this.canvas.width = px; this.canvas.height = px;
-    this.k = px / SPAN;
+    this.k = px / this.span;
     this.scaled = {};
     this.shade = paintLamp(px);
   }
@@ -81,13 +86,13 @@ export class Table {
 
   /** CSS pixels on the canvas to board centimetres. */
   toBoard(px, py) {
-    const s = SPAN / this.size;
+    const s = this.span / this.size;
     const x = (px - this.size / 2) * s, y = (py - this.size / 2) * s;
     const c = Math.cos(-this.angle), n = Math.sin(-this.angle);
     return { x: x * c - y * n, y: x * n + y * c };
   }
 
-  get cmPerPx() { return SPAN / this.size; }
+  get cmPerPx() { return this.span / this.size; }
 
   draw() {
     if (!this.size) return;
@@ -128,7 +133,7 @@ export class Table {
 
   /** Who sits where: brass lettering let into the rail, lit for whoever is on strike. */
   drawLabels(g, k, alpha) {
-    const at = HALF + FRAME * 0.56, room = 44 * k;
+    const at = HALF + 3.5, room = 44 * k;
     g.textAlign = 'center'; g.textBaseline = 'middle';
     for (const l of this.labels) {
       g.save();
@@ -152,9 +157,17 @@ export class Table {
   /** The board as it looks from this side. While it turns, one side's light gives way to the next. */
   drawBoard(g, px, k) {
     const quarter = Math.PI / 2, near = Math.round(this.angle / quarter), off = this.angle / quarter - near, name = (i) => `board-${((i % 4) + 4) % 4}`;
-    const put = (i, alpha) => { const c = this.sprite(name(i), px); if (!c) return false; g.save(); g.rotate(-i * quarter); g.globalAlpha = alpha; g.drawImage(c, -px / 2, -px / 2); g.restore(); return true; };
+    const put = (i, alpha) => { const c = this.sprite(name(i), SPAN * k); if (!c) return false; g.save(); g.rotate(-i * quarter); g.globalAlpha = alpha; g.drawImage(c, -c.width / 2, -c.width / 2); g.restore(); return true; };
     if (!put(near, 1)) paintPlain(g, px, k);
     if (Math.abs(off) > 0.01) put(near + Math.sign(off), Math.abs(off));
+    if (this.edge < FRAME) this.drawEdge(g, px, k);
+  }
+
+  /** Where the frame is cut slimmer, its new outer edge is rounded over: lit above and to the left, dark below. */
+  drawEdge(g, px, k) {
+    const w = 0.55 * k, h = px / 2, light = g.createLinearGradient(-h, -h, h, h);
+    light.addColorStop(0, 'rgba(255,190,150,.5)'); light.addColorStop(0.45, 'rgba(120,40,30,.35)'); light.addColorStop(1, 'rgba(0,0,0,.6)');
+    g.save(); g.rotate(-this.angle); g.lineWidth = w; g.strokeStyle = light; g.beginPath(); g.roundRect(-h + w / 2, -h + w / 2, px - w, px - w, 2 * k); g.stroke(); g.restore();
   }
 
   drawShadow(g, k, d) {

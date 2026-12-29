@@ -1,5 +1,5 @@
 import {
-  BASE_CIRCLE_X, BASE_FREE_X, BASE_Y, HALF, FRAME, STRIKER_R, baseSpot, fromPlace, snapStriker, strikerSpotLegal,
+  BASE_CIRCLE_X, BASE_FREE_X, BASE_Y, HALF, STRIKER_R, baseSpot, fromPlace, snapStriker, strikerSpotLegal,
   dueSpotLegal, anyDueSpot, openingPieces,
 } from './board.js';
 import { DT, MAX_SPEED, makeWorld, step, runToRest, strokeResult, firstContact } from './physics.js';
@@ -179,9 +179,11 @@ function paintUi() {
     else if (gone !== null && isNear) say = `${G.names[gone]}'s phone has dropped off. ${isHost() ? 'Wait for them, or play on.' : `Waiting for them, or for ${G.names[0]} to play on.`}`;
     else if (isNear || flatNow()) say = status(st, seat, G.names);
     else if (!four && actor === seat && st.phase === 'play') say = 'On strike';
-    if (isNear && canStrike(seat) && G.strokes < 2 && say.length < 60) say = `${say} Slide the striker, pull back on the board, then let go.`.trim();
-    if (s.say.textContent !== say) s.say.textContent = say;
+    if (isNear && canStrike(seat) && G.strokes < 2 && say.length < 60) say = `${say} Place the striker with the slider, pull back on the board and let go.`.trim();
+    if (s.say.textContent !== say) { s.say.textContent = say; s.say.classList.toggle('long', say.length > 100); }
     s.clock.hidden = !st.clock || (four && !isNear);
+    s.seatBox.classList.toggle('on', st.phase !== 'over' && (seat === null ? actor !== near && !trio : actor === seat));
+    s.say.classList.toggle('quiet', !isNear && say === 'On strike');       // the lit edge says it
   }
   table.labels = four ? [1, 2, 3].map((turn) => {
     const seat = (near + turn) % 4;
@@ -274,10 +276,6 @@ board.addEventListener('pointerdown', (e) => {
   if (G.st.phase === 'place') {
     pull.kind = 'place'; pull.gx = G.ghost.x; pull.gy = G.ghost.y;
     if (Math.hypot(at.x - G.ghost.x, at.y - G.ghost.y) > 4 && Math.hypot(at.x, at.y) < 9) { moveGhost(at.x, at.y); pull.gx = at.x; pull.gy = at.y; }
-  } else {
-    const me = baseSpot(placeOf(seat), G.strikerX[seat]), d = Math.hypot(at.x - me.x, at.y - me.y);
-    pull.onStriker = d < Math.max(STRIKER_R * 1.4, 24 * table.cmPerPx);
-    pull.x0 = G.strikerX[seat];
   }
 });
 board.addEventListener('pointermove', (e) => {
@@ -287,9 +285,8 @@ board.addEventListener('pointermove', (e) => {
   const c = Math.cos(-table.angle), n = Math.sin(-table.angle);
   const bx = px * c - py * n, by = px * n + py * c;
   if (pull.kind === 'place') { moveGhost(pull.gx + bx * table.cmPerPx, pull.gy + by * table.cmPerPx); return; }
-  // Starting on the striker and moving along the line slides it; anything else aims.
-  if (!pull.kind && len > 9) pull.kind = pull.onStriker && Math.abs(px) > Math.abs(py) * 2.2 ? 'slide' : 'aim';
-  if (pull.kind === 'slide') { setStriker(pull.seat, pull.x0 + px * facing(pull.seat) * table.cmPerPx); return; }
+  // A finger on the board only ever aims. The striker moves with the slider.
+  if (!pull.kind && len > 9) pull.kind = 'aim';
   if (pull.kind === 'aim') {
     const power = powerOf(len);
     G.aim = power > 0 ? { dx: -bx / len, dy: -by / len, power } : null;
@@ -647,13 +644,15 @@ function makeRoom() {
   const need = Math.ceil(tall('far') + tall('near') + $('nearRail').offsetHeight + $('farRail').offsetHeight);
   const key = `${game.clientWidth}x${game.clientHeight}${G.flat}${G.opts.kind}${G.opts.n}`;
   kept[key] = Math.max(kept[key] || 0, need);
-  game.style.setProperty('--side', `${Math.max(140, Math.min(game.clientWidth - 8, game.clientHeight - kept[key]))}px`);
+  game.style.setProperty('--side', `${Math.max(140, Math.min(game.clientWidth - 4, game.clientHeight - kept[key]))}px`);
 }
 
+/** How much of the frame shows while playing, in board centimetres: four players have their names on it. */
+const EDGE = { slim: 2.9, names: 4.8 };
 function fit() {
   makeRoom();
   const s = $('tableWrap').clientWidth;
-  if (s) { table.resize(s); placeKnobs(); redraw(); }
+  if (s) { table.resize(s, seats() === 4 ? EDGE.names : EDGE.slim); placeKnobs(); redraw(); }
 }
 const watch = new ResizeObserver(fit);
 for (const id of ['game', 'tableWrap']) watch.observe($(id));
@@ -1191,4 +1190,4 @@ show('home');
 if (codeInUrl()) openTable(codeInUrl());
 
 // Lets local browser tests read the table.
-if (location.hostname === 'localhost') window.carroms = { G, net, table, SPAN: (HALF + FRAME) * 2 };
+if (location.hostname === 'localhost') window.carroms = { G, net, table, get SPAN() { return table.span; } };
