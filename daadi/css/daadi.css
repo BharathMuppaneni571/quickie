@@ -21,7 +21,7 @@
 .play[data-deck="yes"]:not([data-shape="land"]) .word b { font-size: 26px; }
 .play[data-deck="yes"]:not([data-shape="land"]) .word span { font-size: 17px; margin-top: 4px; }
 /* On a short screen it stands beside the name instead. */
-.play[data-brief="yes"]:not([data-shape="land"]) .word { top: calc(var(--dy) - 21px); left: 46vw; right: 8px; min-height: 42px; display: grid; align-content: center; }
+.play[data-brief="yes"]:not([data-shape="land"]) .word { top: calc(var(--dy) - 21px); left: 46vw; right: 8px; min-height: 42px; display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; }
 .play[data-brief="yes"]:not([data-shape="land"]) .word b { font-size: 18px; line-height: 1.05; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 0; }
 .play[data-brief="yes"]:not([data-shape="land"]) .word span { font-size: 13px; line-height: 1.1; margin-top: 1px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .play[data-brief="yes"]:not([data-shape="land"]) #c3 { max-width: calc(46vw - 16px); }

@@ -8,7 +8,7 @@ const soft = (t) => t * t * (3 - 2 * t);
 const DETAIL = [{ ratio: 1.25, shadow: 0 }, { ratio: 1.6, shadow: 1024 }, { ratio: 2, shadow: 2048 }];
 
 export class View {
-  /** set: { half, deep (a board longer than it is wide), bare (no die), turns (lie it sideways on a wide screen), tip and wideTip (how steeply it is seen), die, piece, floor, tile, sun, build(view), where(seat, piece, at, g), path(ev, before), turnFor(seat) } */
+  /** set: { half, deep (a board longer than it is wide), kind(seat, i, g) (when a seat's pieces can change sort from game to game), bare (no die), turns (lie it sideways on a wide screen), tip and wideTip (how steeply it is seen), die, piece, floor, tile, sun, build(view), where(seat, piece, at, g), path(ev, before), turnFor(seat) } */
   constructor(holder, set, sound, detail) {
     Object.assign(this, { holder, set, sound, level: detail ?? 2, calm: still.matches, moves: [], pieces: new Map(), marks: [], can: [], dirty: true, slow: 0, dyes: [0, 1, 2, 3] });
     new ResizeObserver(() => this.resize()).observe(holder);
@@ -46,7 +46,7 @@ export class View {
     if (land) { const side = clamp(W * 0.2, 104, 236); box = { x: side + safe.l, y: 6 + safe.t, w: W - side * 2 - safe.l - safe.r, h: H - 12 - safe.t - safe.b }; } else {
       const deck = this.set.deck, chip = deck ? 48 : H < 560 ? 44 : 56;
       // A tall board on a short screen: the names move up beside the menu, where the title was.
-      brief = !!deck && H - 50 - chip * 2 - (bare ? 88 : 100) - safe.t - safe.b < (W - 6) * D / S;
+      brief = !!deck && H - 50 - chip * 2 - (bare ? 88 : 100) - safe.t - safe.b < (W - 6) * D / S * Math.min(1, Math.sin((this.set.tip || 82) * Math.PI / 180) * 1.02);
       const head = (brief ? 6 : deck ? 50 : 54) + safe.t, want = Math.min(W - 6, (H - head - chip * 2) * 1.1) * 0.9; let low = bare ? (brief ? 10 : 88) : deck ? 100 : 178; tight = !deck && H - head - chip * 2 - low - safe.b < want; if (tight) low = 40;
       box = { x: 3, y: head + chip, w: W - 6, h: H - head - chip * 2 - low - safe.b };
     }
@@ -102,7 +102,7 @@ export class View {
   lay(g) {
     this.hurry(); this.g = g; this.group.rotation.y = this.set.turnFor?.(this.seat, this) ?? 0;
     this.set.paint?.(this, this.dyes); const want = new Set();
-    for (const s of g.seats) [g.at[s]].flat().forEach((_, i) => { const k = `${s}:${i}`; want.add(k); const dye = this.dyes[s], old = this.pieces.get(k); if (old && old.dye !== dye) { this.group.remove(old); this.pieces.delete(k); } if (!this.pieces.has(k)) { const m = this.set.makePiece?.(dye) || makePiece(COLOURS[dye]); m.dye = dye; this.group.add(m); this.pieces.set(k, m); } });
+    for (const s of g.seats) [g.at[s]].flat().forEach((_, i) => { const k = `${s}:${i}`; want.add(k); const dye = this.dyes[s], sort = this.set.kind?.(s, i, g), old = this.pieces.get(k); if (old && (old.dye !== dye || old.sort !== sort)) { this.group.remove(old); this.pieces.delete(k); } if (!this.pieces.has(k)) { const m = this.set.makePiece?.(dye, s, i, g) || makePiece(COLOURS[dye]); m.dye = dye; m.sort = sort; this.group.add(m); this.pieces.set(k, m); } });
     for (const [k, m] of this.pieces) if (!want.has(k)) { this.group.remove(m); m.geometry.dispose(); this.pieces.delete(k); }
     for (const [k, p] of this.spots(g)) { const m = this.pieces.get(k); m.position.copy(p.v); m.scale.setScalar(p.s); }
     if (g.die) { this.sat = showing(g.die, 0.5); this.restDie(); }

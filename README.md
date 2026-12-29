@@ -10,6 +10,8 @@ Quick games to play with friends. One person sends a link, the others open it, a
 | [Hill Race](https://bharathmuppaneni571.github.io/quickie/race/) | Two to four, or practise alone | [`race/`](race/README.md) |
 | [Ludo](https://bharathmuppaneni571.github.io/quickie/ludo/) | Two to four, by link, on one phone or against the computer | [`ludo/`](ludo/README.md) |
 | [Snakes and Ladders](https://bharathmuppaneni571.github.io/quickie/snakes/) | Two to four, by link, on one phone or against the computer | [`snakes/`](snakes/README.md) |
+| [Daadi](https://bharathmuppaneni571.github.io/quickie/daadi/) | Two, by link, on one phone or against the computer | [`daadi/`](daadi/README.md) |
+| [Puli Meka](https://bharathmuppaneni571.github.io/quickie/puli/) | Two, by link, on one phone or against the computer | [`puli/`](puli/README.md) |
 
 ## Playing with the same friends again
 

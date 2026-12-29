@@ -39,7 +39,7 @@ export function roomInUrl(word) {
 /** Does this phone keep the game in that room? */
 export const leads = ({ room, toLead }) => friendsIn(room)?.lead ?? toLead;
 
-const GAMES = { carroms: 'Carroms', race: 'Hill Race', ludo: 'Ludo', snakes: 'Snakes and Ladders', daadi: 'Daadi' };
+const GAMES = { carroms: 'Carroms', race: 'Hill Race', ludo: 'Ludo', snakes: 'Snakes and Ladders', daadi: 'Daadi', puli: 'Puli Meka' };
 function when(at) {
   const day = (t) => new Date(t).setHours(0, 0, 0, 0), days = Math.round((day(Date.now()) - day(at)) / 864e5);
   return days <= 0 ? 'today' : days === 1 ? 'yesterday' : days < 7 ? `${days} days ago` : `on ${new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}`;
