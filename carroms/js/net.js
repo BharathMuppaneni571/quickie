@@ -7,7 +7,7 @@ import { RELAYS, TURN } from './config.js';
 // identity for up to a minute. A new address fragment loads a fresh copy from the browser's
 // own cache, so every time we join we are new and get picked up at once.
 let copies = 0;
-const freshLibrary = () => import(`../vendor/trystero.js#${++copies}`);
+const freshLibrary = () => import(`../../shared/vendor/trystero.js#${++copies}`);
 
 const APP = 'breysonlabs-carroms-1';
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
