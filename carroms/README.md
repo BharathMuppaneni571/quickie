@@ -23,7 +23,7 @@ Slide the striker along the base line, pull back anywhere on the board, and let 
 
 The browsers talk directly over WebRTC. [Trystero](https://github.com/dmotz/trystero) uses public Nostr relays only to introduce them, and the introduction is encrypted with the code in the link. No game data is stored anywhere but the two phones.
 
-Some mobile and office networks refuse direct connections. The game says so when it can tell, and switching one phone between Wi-Fi and mobile data often helps. For a lasting fix, add a TURN relay to `TURN` in `js/config.js`.
+Some mobile and office networks refuse direct connections. The game says so when it can tell, and switching one phone between Wi-Fi and mobile data often helps. For a lasting fix, add a TURN relay to `TURN` in `../shared/config.js`.
 
 The striking phone sends the stroke and its result. The other phones replay the same stroke, so every board always matches.
 
@@ -60,7 +60,7 @@ What a flat screen can't show:
 | `js/rules.js` | The rules of every game, as a pure state machine |
 | `js/draw.js`, `js/wood.js` | The board, its timber and the coins, all drawn in code |
 | `js/sound.js`, `sounds/` | The strike, coin, frame and pocket sounds |
-| `js/net.js`, `js/config.js` | The phone-to-phone link |
+| `js/net.js` | Checks on what arrives over the phone-to-phone link in `../shared/link.js` |
 | `js/words.js` | What the players are told |
 | `js/main.js` | Touch, turns, screens |
 
