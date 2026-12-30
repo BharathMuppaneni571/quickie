@@ -52,7 +52,7 @@ export class Stage {
     this.holder.prepend(gl.domElement);
     const pause = async (share) => { onShare(share); await new Promise((r) => setTimeout(r, 12)); if (this.loading !== mine) throw new Error('superseded'); };
     let world;
-    try { await document.fonts.load('800 100px "Anek Latin"').catch(() => {}); await readyShapes(); await pause(0.02); const build = await BUILDERS[place]?.() || buildWorld; await pause(0.03); world = await build(gl, mood, pause, { wide: this.level > 2 ? 4096 : 3072 }); } catch (e) { if (e.message === 'superseded') return false; throw e; }
+    try { await document.fonts.load('800 100px "Anek Latin"').catch(() => {}); await readyShapes(); await pause(0.02); const build = await BUILDERS[place]?.().catch((e) => { console.error(e); throw new Error('unfetched'); }) || buildWorld; await pause(0.03); world = await build(gl, mood, pause, { wide: this.level > 2 ? 4096 : 3072 }); } catch (e) { if (e.message === 'superseded') return false; throw e; }
     this.world = world; this.racers = []; this.addDust(); this.addTracks(); this.addStreaks(); if (world.mood.wet) this.addRain(); else this.rain = this.splash = null; if (world.mood.snow) this.addSnow(); else this.flakes = null;
     this.setDetail(this.level);
     this.resize();

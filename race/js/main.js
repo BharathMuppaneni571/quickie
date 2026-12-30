@@ -63,7 +63,8 @@ const askTime = () => tell({ k: 't', a: Date.now() });
 async function getReady() {
   const race = G.race; G.ready = false;
   $('loading').hidden = false; $('loadWords').textContent = 'Laying the road'; $('loadBar').style.width = '0%';
-  const ok = await stage.load(race.mood, (share) => { $('loadBar').style.width = `${Math.round(share * 100)}%`; }, race.place).catch((e) => { console.error(e); return null; });
+  const ok = await stage.load(race.mood, (share) => { $('loadBar').style.width = `${Math.round(share * 100)}%`; }, race.place).catch((e) => { console.error(e); return e.message === 'unfetched' ? e.message : null; });
+  if (ok === 'unfetched') { $('loadWords').textContent = 'This track didn\'t load. Check your connection, then reload the page.'; return; }
   if (ok === null) { $('loadWords').textContent = 'This browser can\'t draw 3D. Try another browser, or update this one.'; return; }
   if (!ok || G.race?.n !== race.n) return;
   dressRace();
