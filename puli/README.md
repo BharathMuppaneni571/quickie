@@ -14,7 +14,7 @@ Tigers and goats, the old game also called Aadu Puli Aattam or Puli Joodam. For 
 
 ## How it works
 
-The board is built in code with [three.js](https://threejs.org), and its grass is a picture made for this game. The animals are alive: goats graze and look up, tigers breathe and prowl, and a tiger that eats goes low, leaps and claws its goat down while the camera comes in close. With reduced motion switched on, they stand still between moves. Whoever made the link keeps the game: their phone checks every move against the rules and tells the other. If someone drops off, the game plays their turns until they come back through the same link.
+The board is built in code with [three.js](https://threejs.org), and its grass is a picture made for this game. The animals are alive: goats wander, graze and look up, tigers pace about their point, and a tiger that eats goes low, leaps and claws its goat down while the camera comes in close. With reduced motion switched on they still move, and the camera stays where it is. Whoever made the link keeps the game: their phone checks every move against the rules and tells the other. If someone drops off, the game plays their turns until they come back through the same link.
 
 | File | What it does |
 | --- | --- |

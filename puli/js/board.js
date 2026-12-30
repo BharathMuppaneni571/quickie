@@ -63,15 +63,15 @@ const SWAY = [0.7, -0.6, 1.1, -1, 0.35, -1.3, 0.85, -0.4, 1.4, -0.8, 0.5, -1.15,
 const any = (a, b) => a + Math.random() * (b - a);
 async function raise() {
   const base = new URL('../img/herd/', import.meta.url).href, [tiger, goat] = await Promise.all([breed(base, 'tiger', ['tiger']), breed(base, 'goat', ['goat-wild', 'goat-pied'])]);
-  herd = { tiger, goat, stripes: pelt(tiger, 'tiger'), coats: COATS.map(([c, ...tint]) => pelt(goat, c, tint)), ring: turned(round([[0.99, 0], [0.98, 0.1, 0.04], [0.84, 0.1, 0.04], [0.83, 0]], 4), 52), floor: new THREE.CircleGeometry(0.83, 40).rotateX(-Math.PI / 2) };
+  herd = { tiger, goat, stripes: pelt(tiger, 'tiger'), coats: COATS.map(([c, ...tint]) => pelt(goat, c, tint)), ring: turned(round([[0.98, 0], [0.96, 0.022, 0.01], [0.86, 0.022, 0.01], [0.84, 0]], 2), 52), floor: new THREE.CircleGeometry(0.83, 40).rotateX(-Math.PI / 2) };
 }
 /** Each stands on a ring in its player's colour, which is only there while it stands on a point. */
 function makePiece(dye, seat, i, g) {
   const cat = seat === g.tiger, name = cat ? 'tiger' : 'goat', c = LACQUER[dye];
-  rings[dye] ||= [polish({ color: c, roughness: 0.34, clearcoatRoughness: 0.1 }), new THREE.MeshStandardMaterial({ color: c, transparent: true, opacity: 0.42, roughness: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })];
+  rings[dye] ||= [new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, envMapIntensity: 0.6 }), new THREE.MeshStandardMaterial({ color: c, transparent: true, opacity: 0.26, roughness: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })];
   const m = new THREE.Group(), ring = mesh(herd.ring, rings[dye][0]), floor = mesh(herd.floor, rings[dye][1], 0, 0.006, 0), beast = new Beast(herd[name], cat ? herd.stripes : herd.coats[WEARS[i]]); ring.castShadow = floor.castShadow = false;
   m.ring = new THREE.Group(); m.ring.add(ring, floor); m.geometry = { dispose: () => beast.dispose() };          // what it alone uses, let go of with it
-  beast.scale.setScalar(BIG[name]); m.add(m.ring, beast, grounding(cat ? 1.7 : 1.4)); m.beast = beast; m.cat = cat; m.sway = cat ? PROWL[i % 3] : SWAY[i % 15]; m.next = 0; m.head = null; beast.play('idle', { fade: 0, at: i * 1.7 }); beast.pose(); return m;
+  beast.scale.setScalar(BIG[name]); beast.add(grounding(1.25)); m.add(m.ring, beast); m.beast = beast; m.cat = cat; m.sway = cat ? PROWL[i % 3] : SWAY[i % 15]; m.next = 0; m.goal = null; beast.play('idle', { fade: 0, at: i * 1.7 }); beast.pose(); return m;
 }
 
 /* ---------- the board ---------- */
@@ -85,7 +85,7 @@ export const board = {
   /** Everyone sees it the same way round; on a wide screen it lies on its side, the top to the left. */
   turnFor: (seat, view) => (view.land ? Math.PI / 2 : 0),
   placed(view) { this.lens = null; for (const m of view.pieces.values()) this.stand(view, m); },
-  stand(view, m) { m.head = null; m.beast.rotation.y = m.sway - view.group.rotation.y; },
+  stand(view, m) { m.goal = null; m.beast.position.set(0, 0, 0); m.beast.rotation.y = m.sway - view.group.rotation.y; },
 
   build(view) {
     const g = view.group, wood = rosewood(looks), brass = new THREE.MeshStandardMaterial({ color: '#dcae58', metalness: 1, roughness: 0.27 }), add = (shape, m, x = 0, y = 0, z = 0) => { const o = mesh(shape, m, x, y, z); g.add(o); return o; };
@@ -103,28 +103,44 @@ export const board = {
     this.listen(view);
   },
 
-  /** They go about their day, drawn no oftener than it takes, and rest once nobody has touched the game for a while. */
+  /** They go about their day for as long as anyone looks, drawn no oftener than it takes. */
   live(view, now) {
-    if (view.calm || !view.g) return false; const busy = view.moves.length > 0; if (busy || view.dirty) this.woke = now; this.woke ??= now;
-    const idle = now - this.woke, gap = now - (this.drawn ?? now - 40); if (!busy && (idle > 240000 || gap < (idle > 45000 ? 78 : 38))) return false;
+    if (!view.g) return false; const busy = view.moves.length > 0; if (busy || view.dirty) this.woke = now; this.woke ??= now;
+    const gap = now - (this.drawn ?? now - 40); if (!busy && gap < (now - this.woke > 120000 ? 62 : 38)) return false;
     this.drawn = now; const s = Math.min(0.1, gap / 1000); for (const m of view.pieces.values()) { if (!m.busy) this.mind(view, m, now, s); m.beast.tick(s); } return true;
+  },
+  /** Where an animal is on the board, or is going, wherever its point is. */
+  spotOf(m, at = m.beast.position) { return { x: m.position.x + at.x * m.scale.x, z: m.position.z + at.z * m.scale.x }; },
+  /** Somewhere to stroll to: about its own point, or anywhere in its pen, but not into somebody else. */
+  outing(view, m) {
+    const penned = m.scale.x < 0.9, room = penned ? 1.05 : m.cat ? 1.95 : 1.6, others = [...view.pieces.values()].filter((o) => o !== m && !o.busy).map((o) => this.spotOf(o, o.goal || o.beast.position));
+    for (let i = 0; i < 12; i++) {
+      let x, z; if (penned) { const side = Math.sign(m.position.x); z = any(-10.3, -1); x = side * any(1.6 + (z + 11.1) * 0.173 + 0.95, 6.3); } else { const a = any(0, TAU), far = any(0.25, m.cat ? 0.68 : 0.55); x = m.position.x + Math.sin(a) * far; z = m.position.z + Math.cos(a) * far; }
+      const here = this.spotOf(m); if (Math.hypot(x - here.x, z - here.z) < 0.3 || (penned && Math.hypot(x - here.x, z - here.z) > 3.4) || others.some((o) => Math.hypot(o.x - x, o.z - z) < room)) continue;
+      return { x: (x - m.position.x) / m.scale.x, z: (z - m.position.z) / m.scale.x };
+    }
+    return null;
   },
   /** What an animal does when it is left to itself. */
   mind(view, m, now, s) {
     const b = m.beast;
-    if (m.head !== null) {                                                             // stepping round to face another way
-      let d = (m.head - b.rotation.y) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; const step = (m.cat ? 0.62 : 0.8) * s;
-      if (Math.abs(d) <= step) { b.rotation.y = m.head; m.head = null; b.play('idle', { fade: 0.5 }); m.next = now + any(800, 2500); } else { b.rotation.y += Math.sign(d) * step; b.look(Math.sign(d) * 0.3); }
-      return;
+    if (m.goal) {                                                                      // on its way, turning as it walks
+      const dx = m.goal.x - b.position.x, dz = m.goal.z - b.position.z, far = Math.hypot(dx, dz); let d = (Math.atan2(dx, dz) - b.rotation.y) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU;
+      if (far < 0.07 || now > m.next) { m.goal = null; this.settleDown(m, now); return; }
+      b.rotation.y += Math.sign(d) * Math.min(Math.abs(d), (m.cat ? 1.15 : 1.5) * s); b.look(Math.max(-0.5, Math.min(0.5, d * 0.5)), m.cat ? 0.08 : 0);
+      const step = Math.min(far, m.pace * s * Math.max(0.12, Math.cos(d))); b.position.x += Math.sin(b.rotation.y) * step; b.position.z += Math.cos(b.rotation.y) * step; return;
     }
-    if (now < m.next) return; const r = Math.random();
-    if (r < (m.cat ? 0.55 : 0.12)) { m.head = m.sway - view.group.rotation.y + any(-0.8, 0.8); b.play('walk', { rate: m.cat ? 0.5 : 0.75, fade: 0.5 }); }
-    else if (m.cat) { b.play('idle', { fade: 0.6 }); b.look(any(-0.7, 0.7), any(-0.05, 0.3)); m.next = now + any(2500, 6000); }
-    else if (r < 0.74) { b.play('graze', { fade: 0.7, rate: any(0.85, 1.15), at: any(0, 6) }); b.look(any(-0.25, 0.25)); m.next = now + any(5000, 12000); }
-    else { b.play('idle', { fade: 0.6 }); b.look(any(-0.8, 0.8), any(-0.1, 0.1)); m.next = now + any(1500, 3600); }
+    if (now < m.next) return;
+    if (Math.random() < (m.cat ? 0.85 : 0.5) && (m.goal = this.outing(view, m))) { const rate = m.cat ? 0.55 : any(0.8, 1.05), c = b.kind.clips.walk; m.pace = b.kind.stride * b.scale.x / c[2] * rate; m.next = now + 9000; b.play('walk', { rate, fade: 0.4 }); } else this.settleDown(m, now);
   },
-  /** Take it out of its daydream for a part to play. */
-  call(m) { m.busy = true; m.ring.visible = false; m.head = null; m.beast.look(0); return m.beast; },
+  /** Stand a while: a tiger looks about, a goat grazes or looks up. */
+  settleDown(m, now) {
+    const b = m.beast; if (m.cat) { b.play('idle', { fade: 0.5 }); b.look(any(-0.8, 0.8), any(-0.05, 0.3)); m.next = now + any(900, 2600); }
+    else if (Math.random() < 0.72) { b.play('graze', { fade: 0.6, rate: any(0.9, 1.25), at: any(1, 4) }); b.look(any(-0.3, 0.3)); m.next = now + any(2600, 6500); }
+    else { b.play('idle', { fade: 0.5 }); b.look(any(-0.9, 0.9), any(-0.1, 0.1)); m.next = now + any(1000, 2400); }
+  },
+  /** Take it out of its daydream for a part to play, from wherever it has strolled to. */
+  call(m) { const b = m.beast; m.busy = true; m.ring.visible = false; m.goal = null; m.position.x += b.position.x * m.scale.x; m.position.z += b.position.z * m.scale.x; b.position.set(0, 0, 0); b.look(0); return b; },
   /** Its ring opens under it where it has come to stand. */
   stood(view, m) { m.ring.visible = true; return view.tween(240, (t) => m.ring.scale.setScalar(0.3 + 0.7 * (1 - (1 - t) ** 2.5))); },
   free(m, wait = 700) { m.busy = false; m.next = performance.now() + wait; m.beast.play('idle', { fade: 0.4 }); },
@@ -133,20 +149,22 @@ export const board = {
 
   laid(view) {
     this.clear(view); this.run = (this.run || 0) + 1; this.near(view, 0); const now = performance.now();
-    for (const [k, m] of view.pieces) { const [seat, i] = k.split(':'); m.busy = false; m.ring.visible = view.g.at[seat][i] >= 0; m.ring.scale.setScalar(1); m.rotation.set(0, 0, 0); m.next = now + (i * 733) % 2600; const b = m.beast; b.down = 0; b.position.set(0, 0, 0); b.look(0); this.stand(view, m); b.play(!m.cat && i % 3 !== 1 ? 'graze' : 'idle', { fade: 0, at: i * 1.3 + 1.5 }); b.pose(); }
+    for (const [k, m] of view.pieces) { const [seat, i] = k.split(':'); m.busy = false; m.ring.visible = view.g.at[seat][i] >= 0; m.ring.scale.setScalar(1); m.rotation.set(0, 0, 0); m.next = now + 300 + (i * 733) % 2600; const b = m.beast; b.down = 0; b.look(0); this.stand(view, m); b.play(!m.cat && i % 3 !== 1 ? 'graze' : 'idle', { fade: 0, at: i * 1.3 + 1.5 }); b.pose(); }
   },
+  /** The view hurries everything for whoever wants less motion. Animals walk at their own pace all the same; only the camera stays put. */
+  slow: (view) => (view.calm ? 2 : 1),
   /** Turn on the spot, the shorter way round. */
-  face(view, m, yaw, ms) { const b = m.beast, a = b.rotation.y; let d = (yaw - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; if (Math.abs(d) < 0.03) return Promise.resolve(); return view.tween(ms * Math.min(1, 0.35 + Math.abs(d) / 2), (t) => { b.rotation.y = a + d * t * t * (3 - 2 * t); }); },
+  face(view, m, yaw, ms) { ms *= this.slow(view); const b = m.beast, a = b.rotation.y; let d = (yaw - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; if (Math.abs(d) < 0.03) return Promise.resolve(); return view.tween(ms * Math.min(1, 0.35 + Math.abs(d) / 2), (t) => { b.rotation.y = a + d * t * t * (3 - 2 * t); }); },
   /** Go there on foot. Feet keep to the ground they step on, so the legs follow the distance. */
   walk(view, m, to, ms, scale = m.scale.x, gait = 'walk') {
     const a = m.position.clone(), s = m.scale.x, b = m.beast, clip = b.kind.clips[gait], round = b.kind.stride * b.scale.x * (gait === 'run' ? 3.2 : 1), far = Math.hypot(to.x - a.x, to.z - a.z), from = b.now?.name === gait ? b.now.t : 0;
-    return view.tween(ms, (t) => { const e = t < 0.15 ? t * t / 0.255 : t > 0.85 ? 1 - (1 - t) ** 2 / 0.255 : (t - 0.075) / 0.85; m.position.lerpVectors(a, to, e); m.scale.setScalar(lerp(s, scale, e)); b.hold(gait, from + e * far / round * clip[2]); if (view.calm) b.pose(); });
+    return view.tween(ms * this.slow(view), (t) => { const e = t < 0.15 ? t * t / 0.255 : t > 0.85 ? 1 - (1 - t) ** 2 / 0.255 : (t - 0.075) / 0.85; m.position.lerpVectors(a, to, e); m.scale.setScalar(lerp(s, scale, e)); b.hold(gait, from + e * far / round * clip[2]); });
   },
   /** A scene goes on only while the same game is on the board. Whoever leaves in the middle of one never sees it again. */
   scene() { const run = this.run; return (part) => part.then(() => (run === this.run ? null : new Promise(() => {}))); },
   async play(view, ev, before, after) {
     if (!['place', 'step', 'eat'].includes(ev.k)) return;
-    const m = view.pieces.get(`${ev.seat}:${ev.piece}`), to = view.spots(after).get(`${ev.seat}:${ev.piece}`), dx = to.v.x - m.position.x, dz = to.v.z - m.position.z, far = Math.hypot(dx, dz), way = Math.atan2(dx, dz), home = m.sway - view.group.rotation.y, dropped = far < 0.7, b = this.call(m), go = this.scene();
+    const m = view.pieces.get(`${ev.seat}:${ev.piece}`), b = this.call(m), to = view.spots(after).get(`${ev.seat}:${ev.piece}`), dx = to.v.x - m.position.x, dz = to.v.z - m.position.z, far = Math.hypot(dx, dz), way = Math.atan2(dx, dz), home = m.sway - view.group.rotation.y, dropped = far < 0.7, go = this.scene();
     if (ev.k === 'place') {                                                            // out of the pen and over the fence
       if (dropped) await go(view.slide(m, to.v, 110, 0, to.s)); else { this.face(view, m, way, 140); b.play('run', { fade: 0.12, rate: 1.1 }); await go(view.slide(m, to.v, 380 + far * 34, 1.5, to.s)); }
       view.sound.tap(); this.stood(view, m); this.free(m, dropped ? 200 : 500); this.face(view, m, home, 500); return;
@@ -166,13 +184,13 @@ export const board = {
     p.play('idle', { fade: 0.25 }); p.look(Math.max(-1.2, Math.min(1.2, turnTo(way + Math.PI))), -0.1); this.near(view, 1, a.clone().lerp(q, 0.72), way, 620); await go(this.face(view, m, way, 480));
     // Fall away from the paw, which comes across from the tiger's right.
     p.side = Math.sin(way + Math.PI / 2 - p.rotation.y) > 0 ? -1 : 1; let down = false;
-    await go(view.tween(1720, (t) => {
+    await go(view.tween(1720 * this.slow(view), (t) => {
       const s = t * 1.72, e = Math.min(1, Math.max(0, (s - 0.55) / 0.29)), f = Math.min(1, Math.max(0, (s - 1.12) / 0.3)); b.hold('strike', s, 0.12); m.position.lerpVectors(a, hit, e * e * (3 - 2 * e)); m.position.y = a.y + Math.sin(Math.PI * e) * 0.22;
       if (s > 1.12 && !down) { down = true; view.sound.thud(); navigator.vibrate?.([20, 30, 45]); this.claws(view, q, way); this.dust(view, q); p.look(0); }
-      p.down = 1 - (1 - f) ** 2.2; prey.position.copy(q).addScaledVector(dir, 0.22 * p.down); if (view.calm) { b.pose(); p.pose(); }
+      p.down = 1 - (1 - f) ** 2.2; prey.position.copy(q).addScaledVector(dir, 0.22 * p.down);
     }));
     // Off to the pen with it, while the tiger walks on to its own point.
-    go(view.slide(prey, pen.v, 760, 2.2, pen.s)).then(() => { view.tween(260, (t) => { p.down = 1 - t; if (view.calm) p.pose(); }); this.free(prey, 900); });
+    go(view.slide(prey, pen.v, 760, 2.2, pen.s)).then(() => { view.tween(260, (t) => { p.down = 1 - t; }); this.free(prey, 900); });
     this.near(view, 0, null, 0, 800); await go(this.walk(view, m, to.v, 300 + 310 * m.position.distanceTo(to.v), to.s));
   },
   /** Three claw marks that flash across where the paw came down. */
@@ -201,7 +219,7 @@ export const board = {
   /** A tiger that has just been shut in shakes its head. */
   caught(view, before, after) {
     const was = shut(before), now = shut(after).filter((p) => !was.includes(p)); if (!now.length) return; view.sound.home(); navigator.vibrate?.([30, 40, 30]);
-    for (const p of now) { const m = view.pieces.get(`${after.tiger}:${after.at[after.tiger].indexOf(p)}`); view.sparkle({ x: SPOT[p].x, y: FACE + 0.4, z: SPOT[p].z }, 16); this.call(m); m.ring.visible = true; m.beast.play('idle', { fade: 0.2 }); view.tween(1100, (t) => { m.beast.yaw = m.beast.yawTo = Math.sin(t * TAU * 2.5) * 0.75 * (1 - t); m.beast.nodTo = 0.35 * (1 - t); if (view.calm) m.beast.pose(); }).then(() => this.free(m, 400)); }
+    for (const p of now) { const m = view.pieces.get(`${after.tiger}:${after.at[after.tiger].indexOf(p)}`); view.sparkle({ x: SPOT[p].x, y: FACE + 0.4, z: SPOT[p].z }, 16); m.busy = true; m.goal = null; m.beast.play('idle', { fade: 0.2 }); view.tween(1100, (t) => { m.beast.yaw = m.beast.yawTo = Math.sin(t * TAU * 2.5) * 0.75 * (1 - t); m.beast.nodTo = 0.35 * (1 - t); }).then(() => this.free(m, 400)); }
   },
 
   /* ---------- choosing ---------- */
@@ -225,7 +243,7 @@ export const board = {
     w.can.filter((c) => moveOf(c)[0] === p).forEach((c, i) => { const to = moveOf(c)[1], over = w.g.todo === 'hunt' ? overOf(p, to) : null; this.goal(i, to); if (over !== null) this.put(this.preys[i % 8], over, 0.12); });
   },
   /** The one chosen lifts its head and waits. */
-  wakeUp(m) { m.head = null; m.beast.play('idle', { fade: 0.3 }); m.beast.look(0); m.next = performance.now() + 5000; },
+  wakeUp(m) { m.goal = null; m.beast.play('idle', { fade: 0.3 }); m.beast.look(0); m.next = performance.now() + 5000; },
   clear(view) {
     if (!this.goals) return; this.now = this.drag = null; for (const o of [...this.goals, ...this.inks, ...this.rims, ...this.preys, this.held]) o.visible = false; view.dirty = true;
   },
@@ -254,12 +272,12 @@ export const board = {
   listen(view) {
     addEventListener('pointermove', (e) => {
       const d = this.drag; if (!d || !this.now || !e.isPrimary) return; if (!d.on && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 9) return;
-      if (!d.on) { d.on = true; this.held.visible = d.m.ring.visible = false; d.m.scale.setScalar(1.06); } const v = this.under(view, e.clientX, e.clientY); d.m.position.set(v.x, FACE + 0.6, v.z); view.dirty = true;
+      if (!d.on) { d.on = true; this.held.visible = d.m.ring.visible = false; d.m.goal = null; d.m.busy = true; d.m.beast.position.set(0, 0, 0); d.m.beast.play('idle', { fade: 0.2 }); d.m.scale.setScalar(1.06); } const v = this.under(view, e.clientX, e.clientY); d.m.position.set(v.x, FACE + 0.6, v.z); view.dirty = true;
     });
     const done = (drop) => (e) => {
       const d = this.drag; if (!d || !e.isPrimary) return; if (!d.on) { this.drag = null; return; }
       const p = this.nearest(SPOT.map((_, i) => i), this.under(view, e.clientX, e.clientY), 1.35), c = drop && p !== null ? d.choice(p) : null; if (c !== null && this.now) { this.now.pick(c); return; }
-      this.drag = null; const w = this.now; view.slide(d.m, d.home, 200, 0, d.size).then(() => { d.m.ring.visible = d.size === 1; if (w && this.now === w && w.sel !== null) this.select(view, w.sel); });
+      this.drag = null; const w = this.now; view.slide(d.m, d.home, 200, 0, d.size).then(() => { d.m.ring.visible = d.size === 1; this.free(d.m); if (w && this.now === w && w.sel !== null) this.select(view, w.sel); });
     };
     addEventListener('pointerup', done(true)); addEventListener('pointercancel', done(false));
   },
