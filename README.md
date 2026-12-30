@@ -21,6 +21,8 @@ The clock button beside "Play friends by link" lists everyone you've played with
 
 GitHub Pages serves the `main` branch from the root folder, so every push to `main` updates the site.
 
+The same files can also be served by Cloudflare at `breysonlabs.in/quickie`. `wrangler.json` holds that address, and `.assetsignore` lists what stays out of the site. Once the repo is connected in Cloudflare (Workers & Pages), every push to `main` updates it there too. `npx wrangler dev` previews it at http://localhost:8787/quickie/ (Wrangler 4.148 or later).
+
 ## Layout
 
 - `index.html`, `home/`: the front page that lists the games.

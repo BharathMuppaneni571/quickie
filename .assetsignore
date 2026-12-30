@@ -1,0 +1,8 @@
+# Files that stay in the repo and are not part of the site on Cloudflare
+.*
+README.md
+package.json
+package-lock.json
+wrangler.json
+node_modules
+tests

@@ -1,0 +1,12 @@
+{
+  "name": "quickie",
+  "compatibility_date": "2026-12-28",
+  "routes": [
+    "breysonlabs.in/quickie*"
+  ],
+  "assets": {
+    "directory": ".",
+    "base_path": "/quickie",
+    "html_handling": "auto-trailing-slash"
+  }
+}
