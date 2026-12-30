@@ -10,8 +10,8 @@
   --rule: #7d5a40;
   --hair: rgba(255, 240, 214, 0.16);
   --quiet: #cdbba4;
-  --front-tall: url("../../puli/img/front-tall.jpg");
-  --front-wide: url("../../puli/img/front-wide.jpg");
+  --front-tall: url("../../puli/img/front-tall.jpg?r=2");
+  --front-wide: url("../../puli/img/front-wide.jpg?r=2");
 }
 .view { touch-action: none; }
 .view::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 96% 76% at 50% 46%, transparent 58%, rgba(8, 4, 2, 0.6) 100%); }

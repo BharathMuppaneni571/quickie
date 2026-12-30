@@ -14,17 +14,24 @@ Tigers and goats, the old game also called Aadu Puli Aattam or Puli Joodam. For 
 
 ## How it works
 
-Everything on the board is built in code with [three.js](https://threejs.org): there are no models to download. The animals are carved from smooth shapes and painted point by point when the game loads. The grass is a picture made for this game. Whoever made the link keeps the game: their phone checks every move against the rules and tells the other. If someone drops off, the game plays their turns until they come back through the same link.
+The board is built in code with [three.js](https://threejs.org), and its grass is a picture made for this game. The animals are alive: goats graze and look up, tigers breathe and prowl, and a tiger that eats goes low, leaps and claws its goat down while the camera comes in close. With reduced motion switched on, they stand still between moves. Whoever made the link keeps the game: their phone checks every move against the rules and tells the other. If someone drops off, the game plays their turns until they come back through the same link.
 
 | File | What it does |
 | --- | --- |
 | `js/rules.js` | The rules, the computer player, and checks on what the other phone sends |
-| `js/animals.js` | Carves and paints the tiger and the goats |
-| `js/board.js` | The clearing, the pens, how the animals move, and picking or dragging one |
+| `js/beast.js` | A skin over bones: mixes an animal's movements and draws it |
+| `js/board.js` | The clearing, the pens, what the animals do, and picking or dragging one |
 | `js/main.js` | The words and options for this game |
 | `../shared/board/party.js` | The lobby, turns, and playing by link |
 | `../shared/board/view.js` | Camera, moving pieces and taps |
 | `../shared/board/studio.js` | Lamp, reflections and carved shapes |
 | `../shared/board/sound.js` | Sounds, from [free recordings](../shared/board/sounds/README.md) |
+
+## The animals
+
+`img/herd/` holds a `.bin` for each animal (a line of JSON, then its shape, bones and movements as plain numbers), its coat, and the slopes of its fur (`-n`).
+
+- The tiger was made for this game: its shape, stripes, fur and every movement.
+- The goat, its coats and its movements come from [Fur Loop](https://github.com/offbyone1/fur-loop), free for any use ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)), built on animals by [Quaternius](https://quaternius.com), also CC0. The other coats are tints of its two.
 
 The table's wood comes from `../daadi/img/look/`. `npm test` at the repository's root runs the tests. After changing any file here or in `shared/board/`, raise the `?r=` number everywhere in `index.html`, so that phones fetch the new one.
