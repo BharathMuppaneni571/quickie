@@ -10,7 +10,7 @@ const DETAIL = [{ ratio: 1.25, shadow: 0 }, { ratio: 1.6, shadow: 1024 }, { rati
 export class View {
   /** set: { half, deep (a board longer than it is wide), kind(seat, i, g) (when a seat's pieces can change sort from game to game), bare (no die), turns (lie it sideways on a wide screen), tip and wideTip (how steeply it is seen), die, piece, floor, tile, sun, build(view), where(seat, piece, at, g), path(ev, before), turnFor(seat) } */
   constructor(holder, set, sound, detail) {
-    Object.assign(this, { holder, set, sound, level: detail ?? 2, calm: still.matches, moves: [], pieces: new Map(), marks: [], can: [], dirty: true, slow: 0, dyes: [0, 1, 2, 3] });
+    Object.assign(this, { holder, set, sound, level: detail ?? 2, calm: still.matches /* the camera stays put; the pieces still play */, moves: [], pieces: new Map(), marks: [], can: [], dirty: true, slow: 0, dyes: [0, 1, 2, 3] });
     new ResizeObserver(() => this.resize()).observe(holder);
   }
 
@@ -73,7 +73,7 @@ export class View {
   /** Run f(0..1) over a while. Resolves when done, at once if the page is hidden. */
   tween(ms, f, extra = {}) {
     if (document.hidden) { f(1); this.dirty = true; return Promise.resolve(); }
-    return new Promise((done) => this.moves.push({ ms: still.matches ? ms * 0.5 : ms, f, done, at: null, ...extra }));
+    return new Promise((done) => this.moves.push({ ms, f, done, at: null, ...extra }));
   }
   hurry() { for (const m of this.moves.splice(0)) { m.f(1); m.done(); } this.dirty = true; }
   frame(now) {
@@ -82,7 +82,7 @@ export class View {
     for (const m of [...this.moves]) { m.at ??= now; const t = Math.min(1, (now - m.at) / m.ms); m.f(t); if (t === 1) { this.moves.splice(this.moves.indexOf(m), 1); m.done(); } }
     const busy = this.moves.length > 0;
     if (this.shaken) this.rattle(now); else if (this.can.length || this.ask) this.beckon(now);
-    const live = !!this.set.live && !this.calm; if (this.set.live?.(this, now)) this.dirty = true;
+    const live = !!this.set.live; if (this.set.live?.(this, now)) this.dirty = true;
     if (!busy && !this.dirty) return;
     this.dirty = false; this.gl.render(this.scene, this.cam);
     // Step the picture down on a phone that can't keep up.
@@ -90,9 +90,9 @@ export class View {
   }
   /** Pieces that can move lift a little, and a die waiting to be thrown rocks. */
   beckon(now) {
-    const t = now / 1000, k = still.matches ? 0 : 1;
-    for (const m of this.can) { m.mesh.position.y = m.home.y + k * Math.abs(Math.sin(t * 4.2)) * 0.34; m.ring.material.opacity = 0.75 + 0.25 * Math.sin(t * 8.4); }
-    if (this.ask && !this.moves.length) { const u = (t % 1.9) / 0.5; if (u < 1 && k) { const h = Math.sin(u * Math.PI); this.die.quaternion.copy(this.sat).premultiply(new THREE.Quaternion().setFromAxisAngle(new V(0, 0, 1), Math.sin(u * Math.PI * 2) * 0.22)); this.die.position.y = this.low + resting(this.die.quaternion, this.dieSize) + h * 0.35 * this.dieSize; } else this.restDie(); }
+    const t = now / 1000;
+    for (const m of this.can) { m.mesh.position.y = m.home.y + Math.abs(Math.sin(t * 4.2)) * 0.34; m.ring.material.opacity = 0.75 + 0.25 * Math.sin(t * 8.4); }
+    if (this.ask && !this.moves.length) { const u = (t % 1.9) / 0.5; if (u < 1) { const h = Math.sin(u * Math.PI); this.die.quaternion.copy(this.sat).premultiply(new THREE.Quaternion().setFromAxisAngle(new V(0, 0, 1), Math.sin(u * Math.PI * 2) * 0.22)); this.die.position.y = this.low + resting(this.die.quaternion, this.dieSize) + h * 0.35 * this.dieSize; } else this.restDie(); }
     this.dirty = true;
   }
 
@@ -138,7 +138,7 @@ export class View {
   }
   /** Gold flecks, for good news. */
   sparkle(p, n = 26) {
-    if (this.calm) return; const g = new THREE.PlaneGeometry(0.13, 0.2), m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: '#f0b43c', metalness: 0.9, roughness: 0.25, side: THREE.DoubleSide }), n), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), ax = new V(), at = new V(), size = new V();
+    const g = new THREE.PlaneGeometry(0.13, 0.2), m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: '#f0b43c', metalness: 0.9, roughness: 0.25, side: THREE.DoubleSide }), n), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), ax = new V(), at = new V(), size = new V();
     const bits = Array.from({ length: n }, () => { const a = Math.random() * 6.283, v = 0.6 + Math.random() * 1.5; return { x: Math.cos(a) * v, z: Math.sin(a) * v, up: 3 + Math.random() * 2.4, ax: new V(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), w: 6 + Math.random() * 9 }; });
     m.frustumCulled = false; this.group.add(m);
     this.tween(1250, (t) => { bits.forEach((b, i) => { Q.setFromAxisAngle(ax.copy(b.ax), b.w * t * 1.6); M.compose(at.set(p.x + b.x * t * 1.5, Math.max(p.y, p.y + b.up * t * 1.5 - 5.2 * t * t * 1.56), p.z + b.z * t * 1.5), Q, size.setScalar(t > 0.75 ? (1 - t) * 4 : 1)); m.setMatrixAt(i, M); }); m.instanceMatrix.needsUpdate = true; if (t === 1) { this.group.remove(m); g.dispose(); m.material.dispose(); } });
@@ -159,7 +159,7 @@ export class View {
   }
   rattle(now) {
     const s = this.shaken; if (s.free && now - s.free > 2600) { this.shake(false); return; }           // nobody answered
-    const t = (now - s.at) / 1000, z = this.dieSize, hard = this.calm ? 0.25 : Math.min(1, 0.45 + t * 0.9), w = 17 + 9 * hard, k = z * hard;
+    const t = (now - s.at) / 1000, z = this.dieSize, hard = Math.min(1, 0.45 + t * 0.9), w = 17 + 9 * hard, k = z * hard;
     // Three beats that never line up keep it from looking like a machine.
     const a = Math.sin(t * w), b = Math.sin(t * w * 1.37 + 1.1), c = Math.sin(t * w * 0.73 + 2.3); s.spin.set(b, c * 0.7, a).normalize();
     s.q.premultiply(this.turn_ ||= new THREE.Quaternion()).normalize(); this.turn_.setFromAxisAngle(s.spin, 0.34 * hard + 0.1);

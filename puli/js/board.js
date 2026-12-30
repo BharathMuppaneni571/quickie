@@ -151,14 +151,12 @@ export const board = {
     this.clear(view); this.run = (this.run || 0) + 1; this.near(view, 0); const now = performance.now();
     for (const [k, m] of view.pieces) { const [seat, i] = k.split(':'); m.busy = false; m.ring.visible = view.g.at[seat][i] >= 0; m.ring.scale.setScalar(1); m.rotation.set(0, 0, 0); m.next = now + 300 + (i * 733) % 2600; const b = m.beast; b.down = 0; b.look(0); this.stand(view, m); b.play(!m.cat && i % 3 !== 1 ? 'graze' : 'idle', { fade: 0, at: i * 1.3 + 1.5 }); b.pose(); }
   },
-  /** The view hurries everything for whoever wants less motion. Animals walk at their own pace all the same; only the camera stays put. */
-  slow: (view) => (view.calm ? 2 : 1),
   /** Turn on the spot, the shorter way round. */
-  face(view, m, yaw, ms) { ms *= this.slow(view); const b = m.beast, a = b.rotation.y; let d = (yaw - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; if (Math.abs(d) < 0.03) return Promise.resolve(); return view.tween(ms * Math.min(1, 0.35 + Math.abs(d) / 2), (t) => { b.rotation.y = a + d * t * t * (3 - 2 * t); }); },
+  face(view, m, yaw, ms) { const b = m.beast, a = b.rotation.y; let d = (yaw - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; if (Math.abs(d) < 0.03) return Promise.resolve(); return view.tween(ms * Math.min(1, 0.35 + Math.abs(d) / 2), (t) => { b.rotation.y = a + d * t * t * (3 - 2 * t); }); },
   /** Go there on foot. Feet keep to the ground they step on, so the legs follow the distance. */
   walk(view, m, to, ms, scale = m.scale.x, gait = 'walk') {
     const a = m.position.clone(), s = m.scale.x, b = m.beast, clip = b.kind.clips[gait], round = b.kind.stride * b.scale.x * (gait === 'run' ? 3.2 : 1), far = Math.hypot(to.x - a.x, to.z - a.z), from = b.now?.name === gait ? b.now.t : 0;
-    return view.tween(ms * this.slow(view), (t) => { const e = t < 0.15 ? t * t / 0.255 : t > 0.85 ? 1 - (1 - t) ** 2 / 0.255 : (t - 0.075) / 0.85; m.position.lerpVectors(a, to, e); m.scale.setScalar(lerp(s, scale, e)); b.hold(gait, from + e * far / round * clip[2]); });
+    return view.tween(ms, (t) => { const e = t < 0.15 ? t * t / 0.255 : t > 0.85 ? 1 - (1 - t) ** 2 / 0.255 : (t - 0.075) / 0.85; m.position.lerpVectors(a, to, e); m.scale.setScalar(lerp(s, scale, e)); b.hold(gait, from + e * far / round * clip[2]); });
   },
   /** A scene goes on only while the same game is on the board. Whoever leaves in the middle of one never sees it again. */
   scene() { const run = this.run; return (part) => part.then(() => (run === this.run ? null : new Promise(() => {}))); },
@@ -184,7 +182,7 @@ export const board = {
     p.play('idle', { fade: 0.25 }); p.look(Math.max(-1.2, Math.min(1.2, turnTo(way + Math.PI))), -0.1); this.near(view, 1, a.clone().lerp(q, 0.72), way, 620); await go(this.face(view, m, way, 480));
     // Fall away from the paw, which comes across from the tiger's right.
     p.side = Math.sin(way + Math.PI / 2 - p.rotation.y) > 0 ? -1 : 1; let down = false;
-    await go(view.tween(1720 * this.slow(view), (t) => {
+    await go(view.tween(1720, (t) => {
       const s = t * 1.72, e = Math.min(1, Math.max(0, (s - 0.55) / 0.29)), f = Math.min(1, Math.max(0, (s - 1.12) / 0.3)); b.hold('strike', s, 0.12); m.position.lerpVectors(a, hit, e * e * (3 - 2 * e)); m.position.y = a.y + Math.sin(Math.PI * e) * 0.22;
       if (s > 1.12 && !down) { down = true; view.sound.thud(); navigator.vibrate?.([20, 30, 45]); this.claws(view, q, way); this.dust(view, q); p.look(0); }
       p.down = 1 - (1 - f) ** 2.2; prey.position.copy(q).addScaledVector(dir, 0.22 * p.down);
@@ -195,12 +193,12 @@ export const board = {
   },
   /** Three claw marks that flash across where the paw came down. */
   claws(view, at, way) {
-    if (view.calm) return; this.marks ||= (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#fff'; for (const k of [-1, 0, 1]) { x.beginPath(); x.moveTo(22 + k * 6, 14 + Math.abs(k) * 12); x.quadraticCurveTo(70 + k * 26, 44 - k * 4, 88 + k * 26, 118 - Math.abs(k) * 14); x.quadraticCurveTo(58 + k * 25, 58 - k * 4, 22 + k * 6, 14 + Math.abs(k) * 12); x.fill(); } return new THREE.CanvasTexture(c); })();
+    this.marks ||= (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#fff'; for (const k of [-1, 0, 1]) { x.beginPath(); x.moveTo(22 + k * 6, 14 + Math.abs(k) * 12); x.quadraticCurveTo(70 + k * 26, 44 - k * 4, 88 + k * 26, 118 - Math.abs(k) * 14); x.quadraticCurveTo(58 + k * 25, 58 - k * 4, 22 + k * 6, 14 + Math.abs(k) * 12); x.fill(); } return new THREE.CanvasTexture(c); })();
     const m = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.1), new THREE.MeshBasicMaterial({ map: this.marks, color: '#fff3d8', transparent: true, depthTest: false, depthWrite: false, toneMapped: false })); m.position.set(at.x, FACE + 0.75, at.z); m.quaternion.copy(view.group.quaternion).invert().multiply(view.cam.quaternion); m.renderOrder = 9; view.group.add(m);
     view.tween(420, (t) => { m.material.opacity = t < 0.15 ? t / 0.15 : 1 - ((t - 0.15) / 0.85) ** 1.4; m.scale.setScalar(0.8 + 0.3 * Math.min(1, t * 3)); if (t === 1) { view.group.remove(m); m.geometry.dispose(); m.material.dispose(); } });
   },
   dust(view, at) {
-    if (view.calm) return; this.puff ||= (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'), d = x.createRadialGradient(16, 16, 0, 16, 16, 16); d.addColorStop(0, 'rgba(255,255,255,.8)'); d.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = d; x.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); })();
+    this.puff ||= (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'), d = x.createRadialGradient(16, 16, 0, 16, 16, 16); d.addColorStop(0, 'rgba(255,255,255,.8)'); d.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = d; x.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); })();
     const look = new THREE.MeshBasicMaterial({ map: this.puff, color: '#c9b384', transparent: true, depthWrite: false }), shape = new THREE.PlaneGeometry(1, 1), set = new THREE.Group(); view.group.add(set);
     for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(shape, look), a = i / 9 * TAU + any(-0.3, 0.3); m.way = [Math.cos(a) * any(0.7, 1.3), any(0.15, 0.5), Math.sin(a) * any(0.7, 1.3)]; m.quaternion.copy(view.group.quaternion).invert().multiply(view.cam.quaternion); set.add(m); }
     view.tween(620, (t) => { const e = 1 - (1 - t) ** 2; for (const m of set.children) { m.position.set(at.x + m.way[0] * e, FACE + 0.1 + m.way[1] * e, at.z + m.way[2] * e); m.scale.setScalar(0.35 + e * 0.75); } look.opacity = 0.55 * (1 - t); if (t === 1) { view.group.remove(set); look.dispose(); shape.dispose(); } });

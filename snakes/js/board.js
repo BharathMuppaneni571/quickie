@@ -148,7 +148,7 @@ export const board = {
   under() { return this.tray?.lift ?? 0; },
   owner: dye,
   /** Thirty pictures a second is plenty for a snake at rest. */
-  live(view, now) { if (view.calm || now - (this.was || 0) < 30) return false; this.was = now; for (const s of this.snakes) s.look(now / 1000); tick.value = now / 1000; return true; },
+  live(view, now) { if (now - (this.was || 0) < 30) return false; this.was = now; for (const s of this.snakes) s.look(now / 1000); tick.value = now / 1000; return true; },
   async play(view, ev, before, after) {
     if (ev.k !== 'roll') return;
     const { seat, from, foot, to } = ev, key = `${seat}:0`, m = view.pieces.get(key);

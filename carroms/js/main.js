@@ -198,18 +198,18 @@ function pocketNews(e, c) {
     const x = h.o === me ? timesOf(h.l) : 1;
     marks.say(at.x, at.y, `+${money(COIN[c] * x)}`);
     if (x > 1) marks.say(at.x, at.y + (at.y > 0 ? -5 : 5), `${x}x`, { size: 3, ink: '#fff4dc', wait: 0.12 });
-    if (COIN[c] * x >= 200 && !calm.matches) marks.burst(at.x, at.y, 18);
+    if (COIN[c] * x >= 200) marks.burst(at.x, at.y, 18);
   } else marks.say(at.x, at.y, `+${money(COIN[c])} ${G.names[h.o]}`, { ink: tint(h.o), size: 3 });
 }
 /** Deals, raids and coins that somebody else keeps, once everything has come to rest. */
 function businessNews(st) {
   for (const e of st.log) {
     if (['buy', 'upgrade', 'takeover'].includes(e.t)) {
-      const p = PLACES[e.p]; if (!calm.matches) marks.burst(p.x, p.y, e.t === 'upgrade' ? 14 : 26);
+      const p = PLACES[e.p]; marks.burst(p.x, p.y, e.t === 'upgrade' ? 14 : 26);
       marks.say(p.x, p.y, e.t === 'upgrade' ? `Level ${e.l}` : e.t === 'buy' ? 'Sold' : 'Taken over'); navigator.vibrate?.([14, 40, 22]); sound.play('set', 100);
-    } else if (e.t === 'taken') { const p = PLACES[e.p]; marks.say(p.x, p.y, `+${money(e.n)} ${G.names[e.to]}`, { ink: tint(e.to), size: 3 }); navigator.vibrate?.(24); if (!calm.matches) marks.burst(p.x, p.y, 10); }
+    } else if (e.t === 'taken') { const p = PLACES[e.p]; marks.say(p.x, p.y, `+${money(e.n)} ${G.names[e.to]}`, { ink: tint(e.to), size: 3 }); navigator.vibrate?.(24); marks.burst(p.x, p.y, 10); }
     else if (e.t === 'raid') { marks.say(0, -9, `Raid ${e.m} of ${RAIDS_TO_BUY}: +${money(e.n)}`, { size: 4.2 }); navigator.vibrate?.([20, 40, 20]); }
-    else if (e.t === 'buyout') { marks.say(0, -14, `${G.names[e.to]} is bought out`, { size: 4.2, wait: 0.3 }); if (!calm.matches) marks.burst(0, 0, 50); }
+    else if (e.t === 'buyout') { marks.say(0, -14, `${G.names[e.to]} is bought out`, { size: 4.2, wait: 0.3 }); marks.burst(0, 0, 50); }
     else if (e.t === 'foul') marks.say(0, 24, `-${money(e.n)}`, { ink: '#ff8a70' });
     else if (e.t === 'income' && e.n) marks.say(0, 9, `+${money(e.n)} from places`, { ink: tint(e.by), size: 3, wait: 0.25 });
   }
@@ -474,7 +474,7 @@ function settle(st) {
   }
   aimTheView();
   showPieces();
-  if (freshBoard && !calm.matches) rackUp();
+  if (freshBoard) rackUp();
   if (st.phase === 'play') {
     const x = snapStriker(st.pieces, placeOf(st.turn), G.strikerX[st.turn]);
     if (x === null) {                                  // Law 142
@@ -565,7 +565,7 @@ function frame(now) {
         navigator.vibrate?.(12);
         dropped = true;
         if (isBusiness()) pocketNews(e, c);
-      } else if (e.power > 45 && !calm.matches) table.puff(e.x, e.y, e.power);
+      } else if (e.power > 45) table.puff(e.x, e.y, e.power);
       sound.play(e.type, e.power);
     }
     table.discs = [];
@@ -1306,7 +1306,6 @@ function homeScene() {
   homeTable.discs = pieces.map((p) => ({ ...p, a: 0 }));
   homeTable.striker = { x: shot.x, y: shot.y, a: 0 };
   homeTable.draw();
-  if (calm.matches) return;
   const run = ++homeRun, world = makeWorld(pieces, shot);
   let last = 0, late = 0;
   const go = (now) => {

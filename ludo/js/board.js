@@ -174,7 +174,7 @@ function raise(view, m, size, struck) {
   const u = m.userData; if (u.size === size && !struck) return;
   const from = u.size && m.scale.x, up = size || from * 0.8, mark = u.mark = {}, was = u.glow.k.value; u.size = size; m.visible = true;
   view.tween(struck ? 620 : 240, (t) => {
-    if (u.mark !== mark) return; const e = Math.min(1, struck ? t * 2 : t), back = struck && !view.calm ? 1 + 2.2 * (e - 1) ** 3 + 1.2 * (e - 1) ** 2 : e * (2 - e);
+    if (u.mark !== mark) return; const e = Math.min(1, struck ? t * 2 : t), back = struck ? 1 + 2.2 * (e - 1) ** 3 + 1.2 * (e - 1) ** 2 : e * (2 - e);
     m.scale.setScalar(Math.max(0.001, from + (up - from) * back)); u.glow.k.value = was + ((size ? 1 : 0) - was) * e; u.foot.opacity = u.glow.k.value * 0.6; u.glow.sweep.value = struck && t < 1 ? t * 2.6 - 0.2 : 9;
     if (t === 1 && !size) m.visible = false;
   });
@@ -188,10 +188,10 @@ function badge(view, dye, at) {
     q.beginPath(); for (let i = 0; i < 10; i++) { const a = i / 10 * TAU - Math.PI / 2, d = i % 2 ? 15 : 35; q[i ? 'lineTo' : 'moveTo'](80 + Math.cos(a) * d, 78 + Math.sin(a) * d); } q.closePath(); q.fillStyle = '#fff6dc'; q.fill();
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   })();
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: badges[dye], transparent: true, depthTest: false, toneMapped: false })), still = view.calm; s.renderOrder = 6; view.group.add(s);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: badges[dye], transparent: true, depthTest: false, toneMapped: false })); s.renderOrder = 6; view.group.add(s);
   view.tween(1050, (t) => {
-    const e = Math.min(1, t / 0.3), k = still ? 1 : 1 + 2.7 * (e - 1) ** 3 + 1.7 * (e - 1) ** 2;
-    s.scale.setScalar(Math.max(0.001, 1.35 * k)); s.position.set(at.x, FACE + (still ? 2.4 : 1.5 + 0.9 * e * (2 - e) + t * 0.25), at.z); s.material.opacity = t > 0.7 ? (1 - t) / 0.3 : 1; if (t === 1) { view.group.remove(s); s.material.dispose(); }
+    const e = Math.min(1, t / 0.3), k = 1 + 2.7 * (e - 1) ** 3 + 1.7 * (e - 1) ** 2;
+    s.scale.setScalar(Math.max(0.001, 1.35 * k)); s.position.set(at.x, FACE + 1.5 + 0.9 * e * (2 - e) + t * 0.25, at.z); s.material.opacity = t > 0.7 ? (1 - t) / 0.3 : 1; if (t === 1) { view.group.remove(s); s.material.dispose(); }
   });
 }
 
@@ -200,7 +200,7 @@ function badge(view, dye, at) {
 /** Back the way it came to its start, quickly however far that is, with every tile giving as it passes, then a hop into the yard. */
 async function goBack(view, seat, piece, at) {
   const m = view.pieces.get(`${seat}:${piece}`), yard = where(seat, piece, -1), end = new THREE.Vector3(yard.x, yard.y, yard.z), n = at, size = view.set.piece;
-  if (view.calm || n < 1) { await view.slide(m, end, 620, 3.2, size); return; }
+  if (n < 1) { await view.slide(m, end, 620, 3.2, size); return; }
   const way = run(at, 0).map((a) => where(seat, piece, a)), others = [...view.pieces.values()].filter((o) => o !== m).map((o) => o.position), high = way.map((w, i) => (i && others.some((o) => Math.hypot(o.x - w.x, o.z - w.z) < 0.45) ? 1.5 : 0.12));
   const pace = Math.min(78, Math.max(28, 1400 / n)), whole = pace * n, HOP = 380, GIVE = 420, s0 = m.scale.x, p0 = m.position.clone(); let last = 0;
   await view.tween(whole + HOP, (t) => {
