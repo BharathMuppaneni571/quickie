@@ -1,8 +1,2 @@
-// Connection settings. Both lists can stay empty.
-
-// Public introduction servers. Empty means the library's own list.
-export const RELAYS = [];
-
-// Relay (TURN) servers for the few phones whose networks refuse a direct connection.
-// Example: [{ urls: 'turn:turn.example.com:3478', username: 'u', credential: 'p' }]
-export const TURN = [];
+// Our own meeting server (server/meet.js), where the phones find each other. Games on any address use this one.
+export const MEET = 'wss://breysonlabs.in/quickie/meet/';

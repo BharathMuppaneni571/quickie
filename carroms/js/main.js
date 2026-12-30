@@ -1260,8 +1260,7 @@ function lobbyWords() {
   else if (four && seated) w = inn === 4 ? `Waiting for ${G.names[0]} to start.` : `Waiting for ${inn === 3 ? 'one more' : 'two more'}.`;
   if (again) w = again.wait;
   if (net.trouble === 'full') w = 'This table is full. Ask your friend for a new link.';
-  else if (net.trouble === 'unsupported') w = 'This browser can\'t make a direct connection. Open the link in Chrome, Edge, Firefox or Safari.';
-  else if (net.trouble === 'blocked' && !seated) w = 'Your phones found each other, but a network is blocking the direct line. Switch one phone between Wi-Fi and mobile data, then open the link again.';
+  else if (net.trouble === 'offline') w = 'Can\'t reach the game server. Check your internet, or switch between Wi-Fi and mobile data.';
   else if (!host && !seated && waited > 25000) w = 'Still looking. Ask your friend to keep the game open on their screen. If that doesn\'t help, switch one phone between Wi-Fi and mobile data.';
   $('lobbyWait').textContent = w;
 }

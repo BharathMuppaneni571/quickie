@@ -23,9 +23,7 @@ Slide the striker along the base line, pull back anywhere on the board, and let 
 
 ## How two phones connect
 
-The browsers talk directly over WebRTC. [Trystero](https://github.com/dmotz/trystero) uses public Nostr relays only to introduce them, and the introduction is encrypted with the code in the link. No game data is stored anywhere but the two phones.
-
-Some mobile and office networks refuse direct connections. The game says so when it can tell, and switching one phone between Wi-Fi and mobile data often helps. For a lasting fix, add a TURN relay to `TURN` in `../shared/config.js`.
+The phones meet through Quickie's own small server and then play over a direct line, or through that server where a network refuses direct lines. The [main README](../README.md#how-the-phones-connect) says more. The game is stored nowhere but on the players' phones.
 
 The striking phone sends the stroke and its result. The other phones replay the same stroke, so every board always matches.
 
@@ -76,5 +74,5 @@ What a flat screen can't show:
 
 `npm test` checks the laws one by one and plays whole matches of every kind. Run both from the repository's root; `npm start` serves the game at http://localhost:8080/carroms/.
 
-Typeface: Anek Latin (Open Font License). Connection library: Trystero (MIT). Both sit in `../shared` with their licences.
+Typeface: Anek Latin (Open Font License). It sits in `../shared` with its licence.
 Sounds: cut from recordings by Kenney (CC0); sources in [sounds/README.md](sounds/README.md).

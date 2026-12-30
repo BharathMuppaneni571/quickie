@@ -129,7 +129,7 @@ export function play(game) {
   let hurryOn = null;
   /** A short rest between turns. It ends early when the game has already gone on elsewhere. */
   const pause = (ms) => (document.hidden || G.queue.length ? Promise.resolve() : new Promise((done) => { hurryOn = done; setTimeout(done, ms); }));
-  /** The turn passes: the die goes grey where it lies, whose turn it is comes up over the board, and only then is the die theirs. */
+  /** The turn passes: the die goes grey where it lies, and whose turn it is comes up over the board. */
   async function handOver(g, lost) {
     if (lost) { say('small', game.say.rolled(g.ev, called(g.ev.seat), g)); await pause(700); if (G.shown !== g) return; }
     view.owned('nobody'); chips(); say('say', ''); await pause(110); if (G.shown !== g || G.queue.length) return;
@@ -140,8 +140,10 @@ export function play(game) {
   /* ---------- on the screen ---------- */
 
   function rolling(g) { G.rollFor = g.ev?.k === 'roll' ? g.ev.seat : null; say('say', g.ev?.k === 'roll' ? '' : $('say').textContent); if (G.rollFor !== null) view.owned(G.rollFor); }
+  /** Whose colour the die has. Until the next player lifts it, the number on it is still the last player's, so it stays grey. */
+  const dieOf = (g) => (g.phase === 'over' ? null : g.phase === 'roll' && !view.shaken && g.ev?.seat !== g.turn ? 'nobody' : g.turn);
   function words() {
-    const g = G.shown; if (!g) return; let text = '', small = ''; view.owned(g.phase === 'over' ? null : g.turn);
+    const g = G.shown; if (!g) return; let text = '', small = ''; view.owned(dieOf(g));
     if (g.phase === 'over') text = g.draw ? 'It\'s a draw' : wins(g.result[0]);
     else {
       const me = player(g.turn) === 'me', name = G.names[g.turn], ev = g.ev?.k === 'roll' ? g.ev : null;
@@ -156,7 +158,7 @@ export function play(game) {
         else if (!g.seats.includes(G.seat)) small = 'You\'re in the next game.';
       }
     }
-    if (net.trouble === 'blocked' && !connected() && G.mode === 'online') small = 'One of your networks refuses direct lines. Try switching between Wi-Fi and mobile data.';
+    if (net.trouble === 'offline' && !connected() && G.mode === 'online') small = 'Can\'t reach the game server. Check your internet, or switch between Wi-Fi and mobile data.';
     say('say', text); say('small', small); $('die').disabled = !(free() && mine() && g.phase === 'roll');
     $('play').dataset.turn = mine() && free() ? 'mine' : ''; chips();
   }
@@ -175,10 +177,10 @@ export function play(game) {
 
   /* Press and hold to shake the die, let go to throw it. A quick tap still throws at once, and so does the keyboard. */
   const die = $('die'); let held = null;
-  const drop = (go) => { if (!held) return; const { shaking } = held; clearTimeout(held.timer); held = null; if (shaking) view.shake(go ? 'go' : false); if (go) act({ a: 'roll' }); };
+  const drop = (go) => { if (!held) return; const { shaking } = held; clearTimeout(held.timer); held = null; if (shaking) { view.shake(go ? 'go' : false); if (!go) view.owned(dieOf(G.shown)); } if (go) act({ a: 'roll' }); };
   die.addEventListener('pointerdown', (e) => {
     if (held || !e.isPrimary || e.button > 0) return; sound.wake(); if (!free() || !mine() || G.shown.phase !== 'roll') return;
-    held = { id: e.pointerId, shaking: false }; held.timer = setTimeout(() => { if (held) { held.shaking = true; view.shake(true); } }, 160); try { die.setPointerCapture(e.pointerId); } catch { /* synthetic events */ }
+    held = { id: e.pointerId, shaking: false }; held.timer = setTimeout(() => { if (held) { held.shaking = true; view.owned(G.shown.turn); view.shake(true); } }, 160); try { die.setPointerCapture(e.pointerId); } catch { /* synthetic events */ }
   });
   die.addEventListener('pointerup', (e) => { if (held?.id === e.pointerId) drop(true); });
   die.addEventListener('pointercancel', () => drop(false)); die.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -465,8 +467,7 @@ export function play(game) {
     $('lobbyLink').hidden = !lead && !again; $('shareUrl').textContent = lead || again ? linkNow() : ''; $('share').hidden = !navigator.share;
     $('lobbyStart').hidden = !lead || n < 2; $('lobbyStart').textContent = `Start with ${COUNT[n]}`; $('share').classList.toggle('main', n < 2); $('copy').classList.toggle('main', !navigator.share && n < 2);
     $('lobbyChange').hidden = !lead;
-    $('lobbyWait').textContent = net.trouble === 'unsupported' ? 'This browser can\'t connect to other phones. Try Chrome or Safari.'
-      : net.trouble === 'blocked' ? 'One of your networks refuses direct lines. Try switching between Wi-Fi and mobile data.'
+    $('lobbyWait').textContent = net.trouble === 'offline' ? 'Can\'t reach the game server. Check your internet, or switch between Wi-Fi and mobile data.'
         : net.full ? FULL[G.count] : net.gone ? 'Your friend has closed this game.'
           : again ? again.wait : lead ? (n < 2 ? `Keep this page open. ${G.count === 2 ? 'Your friend shows up here on joining.' : 'They show up here as they join.'}` : '') : met ? 'Keep this page open.' : 'Ask them to keep their page open.';
   }

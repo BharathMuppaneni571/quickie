@@ -6,3 +6,4 @@ package-lock.json
 wrangler.json
 node_modules
 tests
+server

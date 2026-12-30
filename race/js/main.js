@@ -188,7 +188,7 @@ function hud(t, seen) {
     else if (!G.me) note = 'This race is already on. You\'re in the next one.';
     else if (G.homeAt !== null && !race.result) note = `You're home ${R.nth(order.indexOf(G.seat))}. Waiting for the others.`;
   }
-  if (net.trouble === 'blocked' && !connected() && G.mode === 'online') note = 'One of your networks refuses direct lines. Try switching between Wi-Fi and mobile data.';
+  if (net.trouble === 'offline' && !connected() && G.mode === 'online') note = 'Can\'t reach the game server. Check your internet, or switch between Wi-Fi and mobile data.';
   say('note', note); $('note').hidden = !note;
   // Names over the others, nearest on top, and out of the way of each other.
   const w = $('view').clientWidth, h = $('view').clientHeight, used = [];
@@ -553,8 +553,7 @@ function lobbyWords() {
   $('lobbyLink').hidden = !lead && !again; $('shareUrl').textContent = lead || again ? linkNow() : ''; $('share').hidden = !navigator.share; $('copy').classList.toggle('main', !navigator.share);
   $('lobbyStart').hidden = !lead || n < 2; $('lobbyStart').textContent = `Start with ${COUNT[n]}`; $('share').classList.toggle('main', n < 2); $('copy').classList.toggle('main', !navigator.share && n < 2);
   $('lobbyChange').hidden = !met; $('lobbyChange').textContent = lead ? 'Change the race' : 'Change your ride';
-  $('lobbyWait').textContent = net.trouble === 'unsupported' ? 'This browser can\'t connect to other phones. Try Chrome or Safari.'
-    : net.trouble === 'blocked' ? 'One of your networks refuses direct lines. Try switching between Wi-Fi and mobile data.'
+  $('lobbyWait').textContent = net.trouble === 'offline' ? 'Can\'t reach the game server. Check your internet, or switch between Wi-Fi and mobile data.'
       : net.full ? FULL[G.count] : net.gone ? 'Your friend has closed this race.'
         : again ? again.wait : lead ? (n < 2 ? `Keep this page open. ${G.count === 2 ? 'Your friend shows up here on joining.' : 'They show up here as they join.'}` : '') : met ? 'Keep this page open.' : 'Ask them to keep their page open.';
 }
