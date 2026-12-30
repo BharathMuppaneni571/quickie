@@ -1,6 +1,6 @@
 # Daadi
 
-**Play it now: [bharathmuppaneni571.github.io/quickie/daadi](https://bharathmuppaneni571.github.io/quickie/daadi/)**
+**Play it now: [breysonlabs.in/quickie/daadi](https://breysonlabs.in/quickie/daadi/)**
 
 The old floor and temple-step game, also called Navakankari, Saalu Mane Ata or nine men's morris. For two: phone to phone, on one shared phone, or against an easy or a hard computer. One of the games in [Quickie](../README.md).
 

@@ -1,6 +1,6 @@
 # Carroms
 
-**Play it now: [bharathmuppaneni571.github.io/quickie/carroms](https://bharathmuppaneni571.github.io/quickie/carroms/)**
+**Play it now: [breysonlabs.in/quickie/carroms](https://breysonlabs.in/quickie/carroms/)**
 
 One of the games in [Quickie](../README.md).
 

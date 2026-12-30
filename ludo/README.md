@@ -1,6 +1,6 @@
 # Ludo
 
-**Play it now: [bharathmuppaneni571.github.io/quickie/ludo](https://bharathmuppaneni571.github.io/quickie/ludo/)**
+**Play it now: [breysonlabs.in/quickie/ludo](https://breysonlabs.in/quickie/ludo/)**
 
 Ludo for two to four, phone to phone, on one shared phone, or against the computer. People and computers can also share a board, up to four in all. One of the games in [Quickie](../README.md).
 

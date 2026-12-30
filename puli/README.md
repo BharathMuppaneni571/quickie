@@ -1,6 +1,6 @@
 # Puli Meka
 
-**Play it now: [bharathmuppaneni571.github.io/quickie/puli](https://bharathmuppaneni571.github.io/quickie/puli/)**
+**Play it now: [breysonlabs.in/quickie/puli](https://breysonlabs.in/quickie/puli/)**
 
 Tigers and goats, the old game also called Aadu Puli Aattam or Puli Joodam. For two: phone to phone, on one shared phone, or against an easy or a hard computer, on either side. One of the games in [Quickie](../README.md).
 

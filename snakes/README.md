@@ -1,6 +1,6 @@
 # Snakes and Ladders
 
-**Play it now: [bharathmuppaneni571.github.io/quickie/snakes](https://bharathmuppaneni571.github.io/quickie/snakes/)**
+**Play it now: [breysonlabs.in/quickie/snakes](https://breysonlabs.in/quickie/snakes/)**
 
 Vaikuntapali, the old Indian Snakes and Ladders of 132 squares, for two to four, phone to phone, on one shared phone, or against the computer. People and computers can also share a board, up to four in all. One of the games in [Quickie](../README.md).
 

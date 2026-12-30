@@ -1,6 +1,6 @@
 # Hill Race
 
-**Play it now: [bharathmuppaneni571.github.io/quickie/race](https://bharathmuppaneni571.github.io/quickie/race/)**
+**Play it now: [breysonlabs.in/quickie/race](https://breysonlabs.in/quickie/race/)**
 
 A race for two to four, phone to phone, on five tracks. One of the games in [Quickie](../README.md).
 
